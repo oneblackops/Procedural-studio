@@ -1,5 +1,5 @@
 import { textBoxSize } from '../poster/render'
-import { MIN_BOX, type Align, type Control, type LayoutSettings, type ParamValue } from '../poster/types'
+import { MIN_BOX, SOLID, type Align, type Control, type LayoutSettings, type ParamValue } from '../poster/types'
 import { useStudio } from '../state/StudioContext'
 import { Choice, LinkButton, PlacementPad, Section, Slider, SwatchPicker, TextField, Toggle } from './controls'
 import { EFFECTS } from './effects'
@@ -39,7 +39,7 @@ function EnginePanel() {
     )
   }
   return (
-    <Section title={label} action={<LinkButton onClick={resetEngine}>Reset engine</LinkButton>}>
+    <Section title={label} action={poster.mode !== SOLID && <LinkButton onClick={resetEngine}>Reset engine</LinkButton>}>
       {controls.map(render)}
       {muted && <p className="text-xs leading-relaxed text-soft">Badges are hidden while the text style is Hidden.</p>}
       {points && !muted && (

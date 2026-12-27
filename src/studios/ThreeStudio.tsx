@@ -1,11 +1,14 @@
+import { RotateCcw, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { Choice, Button, Section } from '../components/controls'
+import { EFFECTS } from '../components/effects'
 import { FINISHES } from '../components/effects/solid'
 import { DriverPanel } from '../components/motion/DriverPanel'
 import { MotionExportBar } from '../components/motion/MotionExportBar'
 import { MotionPreview } from '../components/motion/MotionPreview'
 import { TimelinePanel } from '../components/motion/TimelinePanel'
 import { ParamControls } from '../components/ParamControls'
+import { SOLID } from '../poster/types'
 import { useStudio } from '../state/StudioContext'
 import { prepareSolid, solidReady } from '../three/view'
 import { posterFilm } from '../utils/exportMedia'
@@ -61,6 +64,31 @@ function Orbit() {
   )
 }
 
+/** Puts the object, its text layout, colours and drivers back to how they started. */
+function ResetButton() {
+  const { poster, motion, resetEngine, resetTracks, patchParams, patchLayout, patchColors, setTracks } = useStudio()
+  const [before, setBefore] = useState<(() => void) | null>(null)
+  // Undo is offered until the object is changed again.
+  const undo = poster.params[SOLID] === EFFECTS[SOLID].defaults ? before : null
+  const reset = () => {
+    const [params, layout, colors, tracks] = [poster.params[SOLID], poster.layout[SOLID], poster.colors[SOLID], motion.tracks[SOLID]]
+    setBefore(() => () => {
+      patchParams(params)
+      patchLayout(layout)
+      patchColors(colors)
+      setTracks(SOLID, () => tracks)
+      setBefore(null)
+    })
+    resetEngine()
+    resetTracks(SOLID)
+  }
+  return (
+    <Button className="mt-2 w-full" onClick={undo ?? reset} title={undo ? undefined : 'Object, camera, light, text layout, colour roles and animation drivers'}>
+      {undo ? <><Undo2 size={16} aria-hidden /> Undo reset</> : <><RotateCcw size={16} aria-hidden /> Reset engine</>}
+    </Button>
+  )
+}
+
 export function ThreeStudio() {
   const { doc, asset, motion, patchParams } = useStudio()
   const [working, setWorking] = useState(false)
@@ -98,8 +126,9 @@ export function ThreeStudio() {
         <MotionExportBar film={film} positionRef={positionRef} working={working} onWorking={setWorking} />
       </main>
       <aside aria-label="3D controls" className="order-3 border-line bg-panel lg:order-none lg:overflow-y-auto lg:border-l">
-        <div className="border-b border-line p-3">
+        <div className="border-b border-line bg-panel p-3 lg:sticky lg:top-0 lg:z-10">
           <Choice label="Panel" value={panel} options={[{ value: 'design', label: 'Design' }, { value: 'motion', label: 'Motion' }]} onChange={setPanel} />
+          <ResetButton />
         </div>
         {panel === 'design' ? (
           <>

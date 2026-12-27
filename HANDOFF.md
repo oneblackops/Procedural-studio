@@ -83,6 +83,7 @@ The brand asset is extruded with `SVGLoader` and `ExtrudeGeometry`. Drawn lines 
 
 - **Stored like an engine** under the id `solid` (`SOLID` in `poster/types.ts`), but kept out of `ENGINE_IDS`, so it is not offered in Tabs 1 and 2. That is why text, placement, Hidden, grain, frame, presets, drivers and the timeline all work here unchanged. `StudioContext` swaps the open mode while the tab is showing.
 - **Controls:** depth, bevel, layer relief; turntable, swing, float or tumble with a rotation speed; finish, roughness, metalness, gloss; light angle, height, colour, back light, room light, floor shadow; camera distance, lens and angle; seeded ring, grid, stack or cluster of copies; plain, glowing or Tab 1 backdrop.
+- **Reset engine** (top of the right panel) restores the object, text layout, colour roles and drivers, with an undo until the next change to the object. Shared settings stay: words, text colours and box, palette, canvas and timeline.
 - **On the picture:** drag to turn, scroll to zoom, or use the arrow keys.
 - **Exports:** PNG of the frame on show (transparent if the background is), WebM, MP4 and GIF. Up to 2160p, except GIF.
 - The flat Brand role panel is hidden here, because the brand is the object. "Flat brand mark with the text" adds a small stamp.
