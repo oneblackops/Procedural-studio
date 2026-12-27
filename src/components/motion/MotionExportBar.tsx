@@ -1,20 +1,26 @@
 import { Download, X } from 'lucide-react'
-import { useRef, useState } from 'react'
-import { canvasSize } from '../../poster/types'
+import { useRef, useState, type RefObject } from 'react'
+import { SOLID } from '../../poster/types'
 import { useStudio } from '../../state/StudioContext'
-import { exportAnimatedSvg, exportGif, exportLottie, exportVideo, type MotionJob } from '../../utils/exportMedia'
+import { exportAnimatedSvg, exportGif, exportLottie, exportVideo, saveCanvas, type Film, type MotionJob } from '../../utils/exportMedia'
 import { Button } from '../controls'
 import { EFFECTS } from '../effects'
+import { frameCount } from './curves'
 import { exportName } from '../ExportBar'
 
 const SIZES = [540, 720, 1080]
+/** Snapshots and turntables of the 3D object can go up to 4K. */
+const SOLID_SIZES = [...SIZES, 2160]
 
-export function MotionExportBar({ working, onWorking }: { working: boolean; onWorking: (on: boolean) => void }) {
+export function MotionExportBar({ film, positionRef, working, onWorking }: {
+  film: Film; positionRef: RefObject<number>; working: boolean; onWorking: (on: boolean) => void
+}) {
   const { doc, asset, busy, motion } = useStudio()
   const [size, setSize] = useState(720)
   const [status, setStatus] = useState<{ text: string; share?: number; bad?: boolean } | null>(null)
   const abort = useRef<AbortController | null>(null)
-  const { w, h } = canvasSize(doc.canvas)
+  const { w, h } = film
+  const solid = doc.mode === SOLID
   const k = size / Math.min(w, h)
   const { vector, lottie, label } = EFFECTS[doc.mode]
   const still = motion.intensity === 0 || motion.tracks[doc.mode].length === 0
@@ -26,23 +32,30 @@ export function MotionExportBar({ working, onWorking }: { working: boolean; onWo
     setStatus({ text: `${what}: starting`, share: 0 })
     try {
       const saved = await job({
-        doc, asset, motion, size, name: exportName(label, doc.canvas.aspect, doc.seed), signal: control.signal,
+        film, motion, size, name: exportName(label, doc.canvas.aspect, doc.seed), signal: control.signal,
         progress: (share, note = 'Drawing frames') => setStatus({ text: `${what}: ${note.toLowerCase()}`, share }),
       })
-      setStatus({ text: saved === 'webm' ? 'Saved as WebM, because this browser cannot make MP4' : `${what} saved to your downloads` })
+      const other = saved && saved !== what.toLowerCase()
+      setStatus({ text: other ? `Saved as ${saved === 'webm' ? 'WebM' : 'MP4'}, because this browser cannot make ${what}` : `${what} saved to your downloads` })
     } catch (e) {
       if (control.signal.aborted) setStatus({ text: `${what} cancelled` })
       else setStatus({ text: `${what} export failed. ${e instanceof Error ? e.message : 'Try a smaller size.'}`, bad: true })
     }
     onWorking(false)
   }
+  const snapshot = async (job: MotionJob) => {
+    const canvas = document.createElement('canvas')
+    const frames = frameCount(motion)
+    film.draw(canvas, Math.min(frames - 1, Math.floor(positionRef.current * frames)) / frames, k)
+    await saveCanvas(canvas, job.name, 1)
+  }
   const disabled = working || busy
   const noVector = 'This engine is painted pixel by pixel, so it has no vector version'
 
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5">
-      <div role="group" aria-label="GIF and video size" className="flex gap-1">
-        {SIZES.map((n) => (
+      <div role="group" aria-label="Export size" className="flex gap-1">
+        {(solid ? SOLID_SIZES : SIZES).map((n) => (
           <button
             key={n} type="button" aria-pressed={size === n} onClick={() => setSize(n)}
             className={`h-8 rounded-md px-2.5 text-xs ${size === n ? 'bg-text font-semibold text-panel' : 'bg-raised text-soft hover:bg-hover hover:text-text'}`}
@@ -53,17 +66,29 @@ export function MotionExportBar({ working, onWorking }: { working: boolean; onWo
       </div>
       <span className="font-mono text-xs text-soft">{Math.round(w * k)} × {Math.round(h * k)}</span>
       <div className="ml-auto flex flex-wrap gap-2">
-        <Button primary disabled={disabled} onClick={() => run('MP4', exportVideo)}><Download size={16} aria-hidden /> MP4</Button>
-        <Button disabled={disabled} onClick={() => run('GIF', exportGif)}><Download size={16} aria-hidden /> GIF</Button>
-        <Button disabled={disabled || !vector} title={vector ? undefined : noVector} onClick={() => run('Animated SVG', exportAnimatedSvg)}>
-          <Download size={16} aria-hidden /> Animated SVG
-        </Button>
-        <Button
-          disabled={disabled || !vector || lottie === false} onClick={() => run('Lottie', exportLottie)}
-          title={!vector ? noVector : lottie === false ? 'Thousands of letters would make a Lottie file too large to play' : 'Grain and vignette are left out: Lottie has no equivalent'}
-        >
-          <Download size={16} aria-hidden /> Lottie JSON
-        </Button>
+        {solid && (
+          <>
+            <Button primary disabled={disabled} title="The frame on show, at the chosen size" onClick={() => run('PNG', snapshot)}>
+              <Download size={16} aria-hidden /> PNG
+            </Button>
+            <Button disabled={disabled} onClick={() => run('WebM', (j) => exportVideo(j, 'webm'))}><Download size={16} aria-hidden /> WebM</Button>
+          </>
+        )}
+        <Button primary={!solid} disabled={disabled} onClick={() => run('MP4', (j) => exportVideo(j))}><Download size={16} aria-hidden /> MP4</Button>
+        <Button disabled={disabled || size > 1080} title={size > 1080 ? 'GIF goes up to 1080p' : undefined} onClick={() => run('GIF', exportGif)}><Download size={16} aria-hidden /> GIF</Button>
+        {!solid && (
+          <>
+            <Button disabled={disabled || !vector} title={vector ? undefined : noVector} onClick={() => run('Animated SVG', (j) => exportAnimatedSvg(j, doc, asset))}>
+              <Download size={16} aria-hidden /> Animated SVG
+            </Button>
+            <Button
+              disabled={disabled || !vector || lottie === false} onClick={() => run('Lottie', (j) => exportLottie(j, doc, asset))}
+              title={!vector ? noVector : lottie === false ? 'Thousands of letters would make a Lottie file too large to play' : 'Grain and vignette are left out: Lottie has no equivalent'}
+            >
+              <Download size={16} aria-hidden /> Lottie JSON
+            </Button>
+          </>
+        )}
       </div>
       {(status || still) && (
         <div className="flex w-full items-center gap-3">

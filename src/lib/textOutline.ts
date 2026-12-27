@@ -33,13 +33,21 @@ function traceGlyphs(value: string, font: FontSpec): Seg[] {
   ctx.font = `${font.italic ? 'italic ' : ''}${font.weight} ${size}px ${font.family}`
   ctx.letterSpacing = `${font.tracking * size}px`
   ctx.fillText(value, pad, base)
-  const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  const segs = traceInk(ctx).map((s) => ({ k: s.k, p: s.p.map((n, i) => (n - (i % 2 ? base : pad)) / size) }) as Seg)
+  if (cache.size > 600) cache.clear()
+  cache.set(key, segs)
+  return segs
+}
+
+/** Outlines whatever is drawn in black on a white canvas, in its pixels. Holes run the opposite way. */
+export function traceInk(ctx: CanvasRenderingContext2D): Seg[] {
+  const image = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height)
   for (let i = 0; i < image.data.length; i += 4) image.data[i] = image.data[i + 1] = image.data[i + 2] = image.data[i] < 128 ? 0 : 255
   const [ink] = ImageTracer.imagedataToTracedata(image, {
     ltres: 0.5, qtres: 0.5, rightangleenhance: true, pathomit: 6, colorquantcycles: 1,
     pal: [{ r: 0, g: 0, b: 0, a: 255 }, { r: 255, g: 255, b: 255, a: 255 }],
   }).layers
-  const segs = ink.flatMap((path) => {
+  return ink.flatMap((path) => {
     const pts: Pt[] = []
     for (const s of path.segments) {
       if (s.type === 'Q' && s.x3 !== undefined && s.y3 !== undefined) {
@@ -48,10 +56,7 @@ function traceGlyphs(value: string, font: FontSpec): Seg[] {
     }
     if (signedArea(pts) > 0 === path.isholepath) pts.reverse()
     return smoothClosed(pts, 0.9)
-  }).map((s) => ({ k: s.k, p: s.p.map((n, i) => (n - (i % 2 ? base : pad)) / size) }) as Seg)
-  if (cache.size > 600) cache.clear()
-  cache.set(key, segs)
-  return segs
+  })
 }
 
 /** One line of text as vector shapes, a letter at a time so repeats cost nothing. */

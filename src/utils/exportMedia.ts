@@ -1,10 +1,11 @@
 import { applyPalette, GIFEncoder, quantize } from 'gifenc'
-import { ArrayBufferTarget, Muxer } from 'mp4-muxer'
+import { ArrayBufferTarget as Mp4Target, Muxer as Mp4Muxer } from 'mp4-muxer'
+import { ArrayBufferTarget as WebmTarget, Muxer as WebmMuxer } from 'webm-muxer'
 import { applyMotion, frameCount, loopSeconds, type MotionSettings } from '../components/motion/curves'
 import { animatedSvg, lottieJson } from '../components/motion/vectorMotion'
 import type { Asset } from '../lib/types'
 import { posterPal, renderToCanvas, renderToSvg } from '../poster/render'
-import { canvasSize, type PosterDoc } from '../poster/types'
+import { canvasSize, SOLID, type PosterDoc } from '../poster/types'
 
 export function download(data: BlobPart, filename: string, type: string) {
   const url = URL.createObjectURL(new Blob([data], { type }))
@@ -33,6 +34,10 @@ export async function exportImage(
   const canvas = document.createElement('canvas')
   renderToCanvas(canvas, doc, asset, scale)
   if (type === 'jpeg') flatten(canvas, doc)
+  await saveCanvas(canvas, name, scale, type, quality)
+}
+
+export async function saveCanvas(canvas: HTMLCanvasElement, name: string, scale: number, type: 'png' | 'jpeg' = 'png', quality = 1) {
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, `image/${type}`, quality))
   if (!blob) throw new Error('The browser could not create an image this large.')
   download(blob, `${name}${scale > 1 ? `@${scale}x` : ''}.${type === 'jpeg' ? 'jpg' : 'png'}`, blob.type)
@@ -44,9 +49,31 @@ export function exportSvg(doc: PosterDoc, asset: Asset | null, name: string) {
 
 /* ---------- motion ---------- */
 
+/** Something that can be drawn at any moment of its loop, 0 to 1. */
+export interface Film {
+  w: number
+  h: number
+  /** How far a slow preview may drop in sharpness, as a share of full size. */
+  floor: number
+  /** `solid` fills clear areas, for formats without transparency. */
+  draw(canvas: HTMLCanvasElement, t: number, scale: number, solid?: boolean): void
+}
+
+export function posterFilm(doc: PosterDoc, asset: Asset | null, motion: MotionSettings): Film {
+  return {
+    ...canvasSize(doc.canvas),
+    // Fewer pixels hardly speed up the 3D view, so it stays sharp.
+    floor: doc.mode === SOLID ? 0.75 : 0.25,
+    draw(canvas, t, scale, solid) {
+      const frame = applyMotion(doc, motion, t)
+      renderToCanvas(canvas, frame, asset, scale)
+      if (solid) flatten(canvas, frame)
+    },
+  }
+}
+
 export interface MotionJob {
-  doc: PosterDoc
-  asset: Asset | null
+  film: Film
   motion: MotionSettings
   name: string
   /** Pixels on the shorter side, for GIF and video. */
@@ -54,6 +81,8 @@ export interface MotionJob {
   signal: AbortSignal
   progress(share: number, note?: string): void
 }
+
+export type VideoKind = 'mp4' | 'webm'
 
 /** Lets the page repaint and the Cancel button work between frames. */
 async function breathe(signal: AbortSignal) {
@@ -69,8 +98,8 @@ async function breathe(signal: AbortSignal) {
   signal.throwIfAborted()
 }
 
-function frameMaker({ doc, asset, motion, size }: MotionJob, even: boolean) {
-  const { w, h } = canvasSize(doc.canvas)
+function frameMaker({ film, size }: MotionJob, even: boolean) {
+  const { w, h } = film
   const k = size / Math.min(w, h)
   // Video codecs need even dimensions.
   const fit = (n: number) => (even ? Math.max(2, Math.round((n * k) / 2) * 2) : Math.max(1, Math.round(n * k)))
@@ -82,9 +111,7 @@ function frameMaker({ doc, asset, motion, size }: MotionJob, even: boolean) {
   return {
     canvas, ctx,
     draw(t: number) {
-      const frame = applyMotion(doc, motion, t)
-      renderToCanvas(layer, frame, asset, k)
-      flatten(layer, frame)
+      film.draw(layer, t, k, true)
       ctx.drawImage(layer, 0, 0, canvas.width, canvas.height)
     },
   }
@@ -145,14 +172,17 @@ export async function exportGif(job: MotionJob) {
   download(gif.bytes(), `${job.name}.gif`, 'image/gif')
 }
 
-const H264 = ['avc1.640033', 'avc1.64002a', 'avc1.4d0033', 'avc1.4d002a', 'avc1.420033', 'avc1.42002a']
+const CODECS: Record<VideoKind, string[]> = {
+  mp4: ['avc1.640033', 'avc1.64002a', 'avc1.4d0033', 'avc1.4d002a', 'avc1.420033', 'avc1.42002a'],
+  webm: ['vp09.00.51.08', 'vp09.00.41.08', 'vp09.00.31.08', 'vp8'],
+}
 
-async function encoderFor(width: number, height: number, framerate: number): Promise<VideoEncoderConfig | null> {
+async function encoderFor(kind: VideoKind, width: number, height: number, framerate: number): Promise<VideoEncoderConfig | null> {
   if (!('VideoEncoder' in window)) return null
   // Grain is hard to compress, so allow plenty of data per pixel.
   const bitrate = Math.round(Math.min(40e6, Math.max(4e6, width * height * framerate * 0.22)))
-  for (const codec of H264) {
-    const config: VideoEncoderConfig = { codec, width, height, framerate, bitrate, latencyMode: 'quality', avc: { format: 'avc' } }
+  for (const codec of CODECS[kind]) {
+    const config: VideoEncoderConfig = { codec, width, height, framerate, bitrate, latencyMode: 'quality', ...(kind === 'mp4' && { avc: { format: 'avc' } }) }
     try {
       if ((await VideoEncoder.isConfigSupported(config)).supported) return config
     } catch {
@@ -162,17 +192,23 @@ async function encoderFor(width: number, height: number, framerate: number): Pro
   return null
 }
 
-/** Returns the format that was saved: mp4, or webm when the browser cannot make MP4. */
-export async function exportVideo(job: MotionJob): Promise<'mp4' | 'webm'> {
+function muxerFor(kind: VideoKind, codec: string, width: number, height: number, frameRate: number) {
+  if (kind === 'mp4') {
+    return new Mp4Muxer({ target: new Mp4Target(), fastStart: 'in-memory', video: { codec: 'avc', width, height, frameRate } })
+  }
+  return new WebmMuxer({ target: new WebmTarget(), video: { codec: codec === 'vp8' ? 'V_VP8' : 'V_VP9', width, height, frameRate } })
+}
+
+/** Returns the format that was saved, which is the other one when the browser cannot make the one asked for. */
+export async function exportVideo(job: MotionJob, kind: VideoKind = 'mp4'): Promise<VideoKind> {
   const { motion, signal } = job
   const { fps } = motion
   const frames = frameCount(motion)
   const maker = frameMaker(job, true)
   const { canvas } = maker
-  const config = await encoderFor(canvas.width, canvas.height, fps)
+  const config = await encoderFor(kind, canvas.width, canvas.height, fps)
   if (config) {
-    const target = new ArrayBufferTarget()
-    const muxer = new Muxer({ target, fastStart: 'in-memory', video: { codec: 'avc', width: canvas.width, height: canvas.height, frameRate: fps } })
+    const muxer = muxerFor(kind, config.codec, canvas.width, canvas.height, fps)
     let failed: Error | null = null
     const encoder = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => (failed = e) })
     try {
@@ -190,8 +226,8 @@ export async function exportVideo(job: MotionJob): Promise<'mp4' | 'webm'> {
       await encoder.flush()
       if (failed) throw failed
       muxer.finalize()
-      download(target.buffer, `${job.name}.mp4`, 'video/mp4')
-      return 'mp4'
+      download(muxer.target.buffer, `${job.name}.${kind}`, `video/${kind}`)
+      return kind
     } catch (e) {
       if (signal.aborted) throw e
       // The encoder accepted the settings but could not keep them; record instead.
@@ -199,14 +235,15 @@ export async function exportVideo(job: MotionJob): Promise<'mp4' | 'webm'> {
       if (encoder.state !== 'closed') encoder.close()
     }
   }
-  return recordVideo(job, maker, frames)
+  return recordVideo(job, maker, frames, kind)
 }
 
 /** Records in real time, for browsers without a video encoder. */
-async function recordVideo(job: MotionJob, { canvas, draw }: ReturnType<typeof frameMaker>, frames: number): Promise<'mp4' | 'webm'> {
+async function recordVideo(job: MotionJob, { canvas, draw }: ReturnType<typeof frameMaker>, frames: number, wanted: VideoKind): Promise<VideoKind> {
   const { signal, motion } = job
   // VP8 before VP9: the slower VP9 falls behind in real time and loses the end of the loop.
   const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm']
+    .sort((a, b) => Number(b.includes(wanted)) - Number(a.includes(wanted)))
     .find((x) => 'MediaRecorder' in window && MediaRecorder.isTypeSupported(x))
   if (!type) throw new Error('This browser cannot save video. Try GIF, or open the app in Chrome or Edge.')
   // Slow engines are drawn ahead of time, or the recording would stutter.
@@ -265,12 +302,12 @@ async function recordVideo(job: MotionJob, { canvas, draw }: ReturnType<typeof f
   throw new Error('The browser recorded an empty video. Close other busy tabs and try again, or use GIF.')
 }
 
-export async function exportAnimatedSvg(job: MotionJob) {
-  const svg = await animatedSvg(job.doc, job.asset, job.motion, job.progress, () => breathe(job.signal))
+export async function exportAnimatedSvg(job: MotionJob, doc: PosterDoc, asset: Asset | null) {
+  const svg = await animatedSvg(doc, asset, job.motion, job.progress, () => breathe(job.signal))
   download(svg, `${job.name}-animated.svg`, 'image/svg+xml')
 }
 
-export async function exportLottie(job: MotionJob) {
-  const json = await lottieJson(job.doc, job.asset, job.motion, job.progress, () => breathe(job.signal))
+export async function exportLottie(job: MotionJob, doc: PosterDoc, asset: Asset | null) {
+  const json = await lottieJson(doc, asset, job.motion, job.progress, () => breathe(job.signal))
   download(json, `${job.name}-lottie.json`, 'application/json')
 }

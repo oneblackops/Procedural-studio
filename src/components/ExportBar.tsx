@@ -7,7 +7,7 @@ import { presetText } from '../utils/presetIO'
 import { Button } from './controls'
 import { EFFECTS } from './effects'
 
-export const exportName = (label: string, aspect: string, seed: number) => `${label.toLowerCase().replace(/[^a-z]+/g, '-')}-${aspect}-${seed}`
+export const exportName = (label: string, aspect: string, seed: number) => `${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${aspect}-${seed}`
 
 export function ExportBar({ onMotion }: { onMotion: () => void }) {
   const { doc, asset, busy, system } = useStudio()

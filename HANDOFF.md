@@ -2,7 +2,7 @@
 
 Last updated 27 December 2026.
 
-Tab 1 (Brand Systems) and Tab 2 (Motion & Lottie) are built and **waiting for the owner to test them**. Tab 3 (3D Studio) is a placeholder. Do not start it until the owner says go.
+All three tabs are built. Tab 3 (3D Studio) is new and **waiting for the owner to test it**.
 
 ## Rules that apply to everything
 
@@ -23,7 +23,7 @@ npm run lint
 
 `dist/index.html` and the dev server are different origins, so saved work and added fonts do not carry between them.
 
-Stack: Vite 8, React 19, TypeScript 7, Tailwind CSS 4, roughjs, imagetracerjs, gifenc, mp4-muxer, lucide-react. `three` is installed for Tab 3 but not used yet.
+Stack: Vite 8, React 19, TypeScript 7, Tailwind CSS 4, roughjs, imagetracerjs, gifenc, mp4-muxer, webm-muxer, three, lucide-react.
 
 ## What is built
 
@@ -74,6 +74,16 @@ It animates the live brand system, not a copy, so changes made in either tab sho
 - **Timeline:** play, scrub, loop, 1 to 10 s, 15/24/30/60 fps, speed and intensity.
 - **Exports:** MP4 through WebCodecs and mp4-muxer, falling back to recording in real time (MP4 or WebM); GIF; animated SVG; Lottie JSON.
 
+### Tab 3: 3D Studio
+
+The brand asset is extruded with `SVGLoader` and `ExtrudeGeometry`. Drawn lines have no inside, so their painted outline is traced first.
+
+- **Stored like an engine** under the id `solid` (`SOLID` in `poster/types.ts`), but kept out of `ENGINE_IDS`, so it is not offered in Tabs 1 and 2. That is why text, placement, Hidden, grain, frame, presets, drivers and the timeline all work here unchanged. `StudioContext` swaps the open mode while the tab is showing.
+- **Controls:** depth, bevel, layer relief; turntable, swing, float or tumble with a rotation speed; finish, roughness, metalness, gloss; light angle, height, colour, back light, room light, floor shadow; camera distance, lens and angle; seeded ring, grid, stack or cluster of copies; plain, glowing or Tab 1 backdrop.
+- **On the picture:** drag to turn, scroll to zoom, or use the arrow keys.
+- **Exports:** PNG of the frame on show (transparent if the background is), WebM, MP4 and GIF. Up to 2160p, except GIF.
+- The flat Brand role panel is hidden here, because the brand is the object. "Flat brand mark with the text" adds a small stamp.
+
 ### Fonts
 
 System serif, sans and mono; fonts installed on the PC (Local Font Access API); and TTF, OTF, WOFF and WOFF2 files kept in IndexedDB. Presets store a font's name, not its file.
@@ -89,6 +99,8 @@ System serif, sans and mono; fonts installed on the PC (Local Font Access API); 
 | `src/components/ParamControls.tsx` | Builds an engine's controls from its `controls` list |
 | `src/components/motion/curves.ts` | `applyMotion(doc, motion, t)`: returns the design at a moment in the loop |
 | `src/components/motion/vectorMotion.ts` | Compares recorded frames and turns them into CSS or Lottie keyframes |
+| `src/three/geometry.ts`, `copies.ts`, `view.ts` | Artwork to solids, arrangements of copies, and the one shared WebGL view |
+| `src/components/effects/solid.ts` | The 3D engine: its controls, movement and colours |
 | `src/poster/surface.ts` | Drawing interface with canvas, SVG and recorded-scene versions |
 | `src/poster/render.ts` | `renderPoster`, `renderToCanvas`, `renderToSvg` |
 | `src/poster/sampler.ts` | Brand silhouette, repulsion and tone sampling |
@@ -105,12 +117,14 @@ Checked by driving the built app in Chrome with the network off: all engines and
 - **Painterly grain is slow:** about 95 seconds for a 4 s GIF at 720p. Its preview, and those of Mesh and Collage, drop sharpness or frames to keep up.
 - **Vector files can be large** (Collage: 14 MB SVG, 25 MB Lottie). Above 30 MB the app stops and suggests MP4 or GIF.
 - **Sharp turns:** a very thick ribbon on a tight turn can pinch on the inside.
+- **The first opening of the 3D tab takes a few seconds** while the graphics driver compiles its shaders. A message shows meanwhile.
+- 3D has no SVG or Lottie export. It needs WebGL 2; without it the tab says so.
 - Grain and vignette are left out of Lottie. Frosted glass becomes a plain translucent panel in vector files.
 - The recorded video fallback runs in real time. On a slow PC it can skip frames and lose up to about half a second.
 - SVG text stays live, so it can look different where the font is missing. Lottie text is outlined.
 
-## After that: Tab 3, 3D Studio
+## What is next
 
-Extrude the brand asset with Three.js `SVGLoader` and `ExtrudeGeometry`. Controls: depth, bevel, rotation speed, lighting angle and colour, roughness, metalness and camera distance. Exports: PNG snapshot and WebM turntable loop.
+Nothing is agreed beyond the three tabs. Wait for the owner's feedback on Tab 3.
 
 The project is on GitHub at `oneblackops/Procedural-studio`, branch `main`.

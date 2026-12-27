@@ -359,12 +359,12 @@ function CanvasPanel() {
 }
 
 function PresetPanel() {
-  const { system, poster, loadFile } = useStudio()
+  const { system, loadFile } = useStudio()
   const input = useRef<HTMLInputElement>(null)
   return (
     <Section title="Brand system preset">
       <div className="flex gap-2">
-        <Button className="flex-1 !px-2" onClick={() => download(presetText(system), `brand-system-${poster.mode}-${system.seed}.json`, 'application/json')}>
+        <Button className="flex-1 !px-2" onClick={() => download(presetText(system), `brand-system-${system.poster.mode}-${system.seed}.json`, 'application/json')}>
           <Download size={16} aria-hidden /> Save
         </Button>
         <Button className="flex-1 !px-2" onClick={() => input.current?.click()}>
@@ -385,10 +385,11 @@ function PresetPanel() {
 }
 
 export function Sidebar() {
+  const { tab } = useStudio()
   return (
     <aside aria-label="Brand and canvas" className="order-2 border-line bg-panel lg:order-none lg:overflow-y-auto lg:border-r">
       <AssetPanel />
-      <BrandPanel />
+      {tab !== 'three' && <BrandPanel />}
       <SeedPanel />
       <PalettePanel />
       <CanvasPanel />

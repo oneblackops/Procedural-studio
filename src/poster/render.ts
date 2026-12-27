@@ -50,6 +50,20 @@ export function engineArea(doc: PosterDoc, asset: Asset | null) {
   return { x: frame, y: frame + top, w: W, h: H - strip, U }
 }
 
+const backdrops = new WeakMap<PosterDoc, { asset: Asset | null; scale: number; canvas: HTMLCanvasElement }>()
+
+/** Kept between frames: only the 3D object in front of it moves. */
+function backdrop(doc: PosterDoc, asset: Asset | null, scale: number) {
+  const known = backdrops.get(doc)
+  if (known && known.asset === asset && known.scale >= scale * 0.99) return known.canvas
+  const canvas = document.createElement('canvas')
+  // Rounded up, so a preview adjusting its sharpness does not redraw it at every step.
+  const kept = 2 ** Math.ceil(Math.log2(scale))
+  renderToCanvas(canvas, doc, asset, kept)
+  backdrops.set(doc, { asset, scale: kept, canvas })
+  return canvas
+}
+
 export function renderPoster(s: Surface, doc: PosterDoc, asset: Asset | null) {
   const { brand, seed, palette, params, text } = doc
   const effect = EFFECTS[doc.mode]
@@ -59,6 +73,7 @@ export function renderPoster(s: Surface, doc: PosterDoc, asset: Asset | null) {
   const env: RenderEnv = {
     s, W, H: H - strip, U, seed, pal, palette, asset, text, brand,
     hidden: text.style === 'none',
+    clear: doc.colors.groundId === 'none',
     textRect: null,
     stampSize,
     stamp(cx, cy, on, size = stampSize) {
@@ -79,6 +94,12 @@ export function renderPoster(s: Surface, doc: PosterDoc, asset: Asset | null) {
     brandDistance: null,
     tone: (o) => makeTone(env, { contrast: 1, invert: false, scale: 1, angle: 90, phase: 0, ...o }),
     brandColor: (x, y, zoom) => pictureColor(env, x, y, zoom),
+    drawBehind() {
+      const { behind } = doc
+      if (!behind) return
+      const k = Math.max(W / w, env.H / h)
+      s.picture?.((W - w * k) / 2, (env.H - h * k) / 2, w * k, h * k, (_pw, _ph, scale) => backdrop(behind, asset, scale * k))
+    },
   }
   const words = banner || effect.holdsText?.(env, params) ? null : placeText(env, effect.vector === false)
   env.textRect = words?.rect ?? (banner && !strip ? banner.rect : null)

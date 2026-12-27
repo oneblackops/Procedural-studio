@@ -27,10 +27,14 @@ export function canvasSize(c: CanvasSettings): { w: number; h: number } {
   return c.aspect === 'custom' ? { w: c.customW, h: c.customH } : ASPECTS[c.aspect]
 }
 
-export const MODE_IDS = [
+/** The engines offered in Tabs 1 and 2. */
+export const ENGINE_IDS = [
   'hand', 'grid', 'particles', 'field', 'halftone', 'woven', 'mosaic', 'painterly', 'ascii', 'mesh', 'type', 'sorting',
   'sunburst', 'ribbons', 'bubbles', 'wireframe', 'optical',
 ] as const
+/** The 3D Studio's object is kept like any engine, so text, presets and motion treat it the same. */
+export const SOLID = 'solid'
+export const MODE_IDS = [...ENGINE_IDS, SOLID] as const
 export type ModeId = (typeof MODE_IDS)[number]
 
 export type FontId = 'serif' | 'sans' | 'mono'
@@ -108,6 +112,8 @@ export interface PosterDoc {
   canvas: CanvasSettings
   seed: number
   palette: Swatch[]
+  /** Another design to use as the backdrop. 3D Studio only. */
+  behind?: PosterDoc
 }
 
 export interface Pal {
@@ -171,6 +177,10 @@ export interface RenderEnv {
   tone(options: Partial<ToneOptions> & { source: string }): Tone
   /** Colour of the brand picture at a point, for engines that sample it. */
   brandColor(x: number, y: number, scale: number): string | null
+  /** Fills the page with the design chosen as the backdrop, if there is one. */
+  drawBehind(): void
+  /** The background is transparent, so engines should not paint one. */
+  clear: boolean
 }
 
 type KeysOf<P, V> = { [K in keyof P]: P[K] extends V ? K : never }[keyof P] & string

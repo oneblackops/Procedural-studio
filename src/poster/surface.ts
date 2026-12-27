@@ -61,8 +61,7 @@ export interface Surface {
   group(options: GroupOptions, draw: () => void): void
   /** Single characters at exact positions; each row shares one y. */
   glyphs(rows: GlyphRow[], paint: TextPaint): void
-  /** Registers reusable artwork; `use` stamps it. */
-  /** `reach` is how far the drawing extends from 0,0. Give it for marks stamped in their thousands. */
+  /** Registers reusable artwork; `use` stamps it. `reach` is how far the drawing extends from 0,0. Give it for marks stamped in their thousands. */
   define(id: string, draw: () => void, reach?: number): void
   use(id: string, matrix: Matrix): void
   grain(w: number, h: number, amount: number, seed: number): void
@@ -71,6 +70,8 @@ export interface Surface {
   glass(x: number, y: number, w: number, h: number, radius: number, blur: number, tint: number): void
   /** Device pixels, for engines computed per pixel. `maxScale` caps the work for soft images. Canvas only. */
   pixels?(w: number, h: number, fill: PixelFill, maxScale?: number): void
+  /** A picture made at the size it will be shown, such as a 3D view. Canvas only. */
+  picture?(x: number, y: number, w: number, h: number, make: (pw: number, ph: number, scale: number) => CanvasImageSource): void
 }
 
 export type PixelFill = (data: Uint8ClampedArray, pw: number, ph: number, scale: number) => void
@@ -301,6 +302,12 @@ export class CanvasSurface implements Surface {
     ctx.restore()
     this.paint(shape, { fill: '#ffffff', opacity: tint })
     this.paint(shape, { stroke: '#ffffff', width: 1.5, opacity: 0.55 })
+  }
+
+  picture(x: number, y: number, w: number, h: number, make: (pw: number, ph: number, scale: number) => CanvasImageSource) {
+    const size = (n: number) => Math.max(1, Math.round(n * this.scale))
+    this.ctx.imageSmoothingQuality = 'high'
+    this.ctx.drawImage(make(size(w), size(h), this.scale), x, y, w, h)
   }
 
   pixels(w: number, h: number, fill: PixelFill, maxScale = Infinity) {

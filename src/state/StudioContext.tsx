@@ -4,13 +4,16 @@ import { defaultTracks, type MotionSettings } from '../components/motion/curves'
 import { importAsset } from '../lib/importAsset'
 import { readRaster } from '../lib/trace'
 import type { Asset, AssetSource, ImportOptions } from '../lib/types'
-import type {
-  BrandSettings, CanvasSettings, ColorSettings, CopySettings, LayoutSettings, ModeId, Params, PosterDoc, Track,
+import {
+  SOLID, type BrandSettings, type CanvasSettings, type ColorSettings, type CopySettings, type LayoutSettings, type ModeId, type Params,
+  type PosterDoc, type Track,
 } from '../poster/types'
 import {
-  AUTO_COLORS, completeSystem, DEFAULT_IMPORT, defaultLayout, migrateV2, readPreset, SAMPLE, type BrandSystem,
+  AUTO_COLORS, completeSystem, DEFAULT_BRAND, DEFAULT_IMPORT, defaultLayout, migrateV2, readPreset, SAMPLE, type BrandSystem,
 } from '../utils/presetIO'
 import { useFonts } from './fontStore'
+
+export type StudioTab = 'vector' | 'motion' | 'three'
 
 const STORAGE_KEY = 'procedural-studio/v3'
 const OLD_KEY = 'procedural-studio/v2'
@@ -45,7 +48,11 @@ function useStudioState() {
   const [importOptions, setImportOptions] = useState(initial.importOptions)
   const [palette, setPalette] = useState(initial.palette)
   const [seed, setSeed] = useState(initial.seed)
-  const [poster, setPoster] = useState(initial.poster)
+  const [saved, setPoster] = useState(initial.poster)
+  const [tab, setTab] = useState<StudioTab>('vector')
+  // The 3D Studio edits its own settings; the engine picked in the other tabs is remembered.
+  const inSpace = tab === 'three'
+  const poster = useMemo(() => (inSpace ? { ...saved, mode: SOLID as ModeId } : saved), [saved, inSpace])
   const [motion, setMotion] = useState(initial.motion)
   const [asset, setAsset] = useState<Asset | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -81,7 +88,7 @@ function useStudioState() {
   }, [source, importOptions, fontVersion])
 
   const system = useMemo<BrandSystem>(
-    () => ({ source, importOptions, palette, seed, poster, motion }), [source, importOptions, palette, seed, poster, motion])
+    () => ({ source, importOptions, palette, seed, poster: saved, motion }), [source, importOptions, palette, seed, saved, motion])
 
   useEffect(() => {
     const timer = setTimeout(() => save(system), 400)
@@ -125,7 +132,10 @@ function useStudioState() {
   const actions = useMemo(() => {
     /** Settings that belong to the open engine only. */
     const own = <K extends 'params' | 'layout' | 'colors'>(group: K, patch: object) =>
-      setPoster((p) => ({ ...p, [group]: { ...p[group], [p.mode]: { ...p[group][p.mode], ...patch } } }))
+      setPoster((p) => {
+        const mode = inSpace ? SOLID : p.mode
+        return { ...p, [group]: { ...p[group], [mode]: { ...p[group][mode], ...patch } } }
+      })
     return {
       patchImport: (patch: Partial<ImportOptions>) => setImportOptions((o) => ({ ...o, ...patch })),
       setMode: (mode: ModeId) => setPoster((p) => ({ ...p, mode })),
@@ -135,12 +145,15 @@ function useStudioState() {
       patchParams: (patch: Params) => own('params', patch),
       patchLayout: (patch: Partial<LayoutSettings>) => own('layout', patch),
       patchColors: (patch: Partial<ColorSettings>) => own('colors', patch),
-      resetEngine: () => setPoster((p) => ({
-        ...p,
-        params: { ...p.params, [p.mode]: EFFECTS[p.mode].defaults },
-        layout: { ...p.layout, [p.mode]: defaultLayout(p.mode) },
-        colors: { ...p.colors, [p.mode]: AUTO_COLORS },
-      })),
+      resetEngine: () => setPoster((p) => {
+        const mode = inSpace ? SOLID : p.mode
+        return {
+          ...p,
+          params: { ...p.params, [mode]: EFFECTS[mode].defaults },
+          layout: { ...p.layout, [mode]: defaultLayout(mode) },
+          colors: { ...p.colors, [mode]: AUTO_COLORS },
+        }
+      }),
       patchMotion: (patch: Partial<MotionSettings>) => setMotion((m) => ({ ...m, ...patch })),
       setTracks: (mode: ModeId, change: (tracks: Track[]) => Track[]) =>
         setMotion((m) => ({ ...m, tracks: { ...m.tracks, [mode]: change(m.tracks[mode]) } })),
@@ -150,19 +163,27 @@ function useStudioState() {
         setSource(SAMPLE)
       },
     }
-  }, [])
+  }, [inSpace])
 
   const doc = useMemo<PosterDoc>(() => {
-    const { mode, params, copy, layout, brand, colors, canvas } = poster
-    return { mode, params: params[mode], text: { ...copy, ...layout[mode] }, brand, colors: colors[mode], canvas, seed, palette }
-  }, [poster, seed, palette])
+    const { params, copy, layout, brand, colors, canvas } = saved
+    const docOf = (mode: ModeId): PosterDoc =>
+      ({ mode, params: params[mode], text: { ...copy, ...layout[mode] }, brand, colors: colors[mode], canvas, seed, palette })
+    const open = docOf(inSpace ? SOLID : saved.mode)
+    if (!inSpace) return open
+    // The brand is the 3D object itself, so its flat roles do not apply; it can still sign the text.
+    const solid: PosterDoc = { ...open, brand: { ...DEFAULT_BRAND, drive: open.params.seal ? 'stamp' : 'none' } }
+    if (open.params.backdrop !== 'engine') return solid
+    const flat = docOf(saved.mode)
+    return { ...solid, behind: { ...flat, text: { ...flat.text, style: 'none' }, canvas: { ...canvas, grain: 0, vignette: 0, frame: 0 } } }
+  }, [saved, seed, palette, inSpace])
 
   return useMemo(
     () => ({
-      system, source, asset, error, busy, importOptions, palette, seed, poster, motion, doc,
+      system, source, asset, error, busy, importOptions, palette, seed, poster, motion, doc, tab, setTab,
       loadFile, setSource, setPalette, setSeed, ...actions,
     }),
-    [system, source, asset, error, busy, importOptions, palette, seed, poster, motion, doc, loadFile, actions],
+    [system, source, asset, error, busy, importOptions, palette, seed, poster, motion, doc, tab, loadFile, actions],
   )
 }
 

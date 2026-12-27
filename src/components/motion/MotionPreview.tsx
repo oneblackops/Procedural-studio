@@ -1,20 +1,23 @@
 import { Pause, Play } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import type { Asset } from '../../lib/types'
-import { renderToCanvas } from '../../poster/render'
-import { canvasSize, type PosterDoc } from '../../poster/types'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useFonts } from '../../state/fontStore'
+import type { Film } from '../../utils/exportMedia'
 import { useFit } from '../useFit'
-import { applyMotion, frameCount, loopSeconds, type MotionSettings } from './curves'
+import { frameCount, loopSeconds, type MotionSettings } from './curves'
 
 /** Plays the loop. Frames are drawn directly, without going through React. */
-export function MotionPreview({ doc, asset, motion, paused }: { doc: PosterDoc; asset: Asset | null; motion: MotionSettings; paused: boolean }) {
-  const { w, h } = canvasSize(doc.canvas)
+export function MotionPreview({ film, motion, paused, positionRef, children }: {
+  film: Film; motion: MotionSettings; paused: boolean
+  /** Where playback is, 0 to 1, for a parent that exports the frame on show. */
+  positionRef: RefObject<number>
+  /** Laid over the picture. */
+  children?: ReactNode
+}) {
+  const { w, h } = film
   const { ref, width } = useFit(w / h)
   const canvas = useRef<HTMLCanvasElement>(null)
   const scrubber = useRef<HTMLInputElement>(null)
   const clock = useRef<HTMLSpanElement>(null)
-  const position = useRef(0)
   const quality = useRef(1)
   const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const { version } = useFonts()
@@ -27,23 +30,23 @@ export function MotionPreview({ doc, asset, motion, paused }: { doc: PosterDoc; 
     const full = Math.min(1.5, (width * Math.min(2, window.devicePixelRatio || 1)) / w)
     let shown = -1
     const show = (scale: number) => {
-      const index = Math.min(frames - 1, Math.floor(position.current * frames))
+      const index = Math.min(frames - 1, Math.floor(positionRef.current * frames))
       if (index === shown || !canvas.current) return
       shown = index
       const start = performance.now()
-      renderToCanvas(canvas.current, applyMotion(doc, motion, index / frames), asset, full * scale)
+      film.draw(canvas.current, index / frames, full * scale)
       if (scrubber.current) {
-        scrubber.current.value = String(position.current)
-        scrubber.current.style.setProperty('--fill', `${position.current * 100}%`)
+        scrubber.current.value = String(positionRef.current)
+        scrubber.current.style.setProperty('--fill', `${positionRef.current * 100}%`)
       }
-      if (clock.current) clock.current.textContent = (position.current * seconds).toFixed(2)
+      if (clock.current) clock.current.textContent = (positionRef.current * seconds).toFixed(2)
       return performance.now() - start
     }
     if (!running) {
       show(1)
       const input = scrubber.current
       const scrub = () => {
-        position.current = Math.min(0.9999, input!.valueAsNumber)
+        positionRef.current = Math.min(0.9999, input!.valueAsNumber)
         show(1)
       }
       input?.addEventListener('input', scrub)
@@ -56,39 +59,42 @@ export function MotionPreview({ doc, asset, motion, paused }: { doc: PosterDoc; 
       // A hidden tab pauses the clock, so it resumes where it left off.
       const step = Math.min(250, now - last) / 1000 / seconds
       last = now
-      const next = position.current + step
+      const next = positionRef.current + step
       if (next >= 1 && !motion.loop) {
-        position.current = 0.9999
+        positionRef.current = 0.9999
         show(1)
         setPlaying(false)
         return
       }
-      position.current = next % 1
+      positionRef.current = next % 1
       const cost = show(quality.current)
       // Trade sharpness for a steady frame rate, and take it back when there is room.
       if (cost !== undefined) {
         const budget = 1000 / Math.min(30, motion.fps)
-        if (cost > budget * 0.9) quality.current = Math.max(0.25, quality.current * 0.85)
+        if (cost > budget * 0.9) quality.current = Math.max(film.floor, quality.current * 0.85)
         else if (cost < budget * 0.45) quality.current = Math.min(1, quality.current * 1.05)
       }
       handle = requestAnimationFrame(tick)
     }
     handle = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(handle)
-  }, [doc, asset, motion, width, w, seconds, frames, running, version])
+  }, [film, motion, positionRef, width, w, seconds, frames, running, version])
 
   return (
     <>
       <div className="h-[60vh] min-h-0 p-4 lg:h-auto lg:flex-1">
         <div ref={ref} className="grid h-full w-full place-items-center overflow-hidden">
-          <canvas ref={canvas} role="img" aria-label="Animated preview" style={{ width, height: (width * h) / w }} className="checker block" />
+          <div className="relative">
+            <canvas ref={canvas} role="img" aria-label="Animated preview" style={{ width, height: (width * h) / w }} className="checker block" />
+            {children}
+          </div>
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-3 border-t border-line px-4 py-2.5">
         <button
           type="button" aria-label={playing ? 'Pause' : 'Play'} disabled={paused}
           onClick={() => {
-            if (!playing && position.current > 0.999) position.current = 0
+            if (!playing && positionRef.current > 0.999) positionRef.current = 0
             setPlaying(!playing)
           }}
           className="grid size-9 shrink-0 place-items-center rounded-full bg-text text-panel hover:bg-white disabled:opacity-50"

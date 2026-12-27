@@ -6,7 +6,7 @@ import { PRESETS, toSwatches } from '../lib/palettes'
 import { MAX_SEED } from '../lib/random'
 import type { AssetSource, ImportOptions, Swatch } from '../lib/types'
 import {
-  MAX_SIDE, MIN_SIDE, MODE_IDS, type BrandSettings, type CanvasSettings, type ColorSettings, type CopySettings, type LayoutSettings,
+  ENGINE_IDS, MAX_SIDE, MIN_SIDE, MODE_IDS, type BrandSettings, type CanvasSettings, type ColorSettings, type CopySettings, type LayoutSettings,
   type ModeId, type Params, type Track,
 } from '../poster/types'
 
@@ -103,7 +103,7 @@ function completePoster(value: unknown): PosterState {
   const brand = like(DEFAULT_BRAND, raw.brand)
   const copy = like(DEFAULT_COPY, raw.copy)
   return {
-    mode: oneOf(raw.mode, MODE_IDS, 'hand'),
+    mode: oneOf(raw.mode, ENGINE_IDS, 'hand'),
     canvas: {
       aspect: oneOf(canvas.aspect, ['square', 'poster', 'story', 'landscape', 'custom'], 'poster'),
       customW: Math.round(clamp(canvas.customW, MIN_SIDE, MAX_SIDE, 1200)), customH: Math.round(clamp(canvas.customH, MIN_SIDE, MAX_SIDE, 1500)),

@@ -6,14 +6,14 @@ import { ParamControls } from '../components/ParamControls'
 import { PosterCanvas } from '../components/PosterCanvas'
 import { useFit } from '../components/useFit'
 import { hashSeed, MAX_SEED } from '../lib/random'
-import { canvasSize, MODE_IDS } from '../poster/types'
+import { canvasSize, ENGINE_IDS } from '../poster/types'
 import { useStudio } from '../state/StudioContext'
 
 export function EngineTabs() {
   const { poster, setMode } = useStudio()
   return (
     <nav aria-label="Engines" className="flex shrink-0 flex-wrap gap-1 border-b border-line px-3 py-2">
-      {MODE_IDS.map((id) => (
+      {ENGINE_IDS.map((id) => (
         <button
           key={id} type="button" aria-current={poster.mode === id ? 'true' : undefined} onClick={() => setMode(id)}
           className={`h-7 rounded-md px-2.5 text-xs whitespace-nowrap ${
