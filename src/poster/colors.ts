@@ -1,4 +1,4 @@
-import { contrast, luminance } from '../lib/color'
+import { contrast, luminance, parseHex } from '../lib/color'
 import type { Swatch } from '../lib/types'
 import type { ColorSettings, Pal } from './types'
 
@@ -8,6 +8,10 @@ export function readableOn(bg: string, ...candidates: string[]): string {
   if (best && contrast(best, bg) >= 4.5) return best
   return contrast('#111111', bg) > contrast('#ffffff', bg) ? '#111111' : '#ffffff'
 }
+
+/** A colour chosen by swatch id or hex code. Null for 'auto', or a swatch since removed. */
+export const pickColor = (palette: Swatch[], id: string): string | null =>
+  id.startsWith('#') ? parseHex(id) : (palette.find((c) => c.id === id)?.color ?? null)
 
 /** The first two swatches are the neutrals; the rest are colours. */
 export function makePal(palette: Swatch[], choice: ColorSettings, auto: 'dark' | 'light' | 'accent'): Pal {

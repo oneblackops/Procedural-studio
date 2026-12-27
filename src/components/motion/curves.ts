@@ -29,6 +29,8 @@ export interface Target {
   whole?: boolean
   /** min and max look the same, so motion can wrap round. */
   cyclic?: boolean
+  /** Always turns full circles at a steady pace, whatever curve is stored. */
+  endless?: boolean
 }
 
 const COMMON: Target[] = [
@@ -50,7 +52,7 @@ export function targetsFor(mode: ModeId, params: Params): { engine: Target[]; co
     const step = c.step ?? 1
     return [{
       id: `p:${c.key}`, label: c.label, min: c.min, max: c.max, whole: step >= 1 && c.unit !== '°',
-      cyclic: c.cyclic || (c.unit === '°' && c.max - c.min >= 360),
+      cyclic: c.cyclic || (c.unit === '°' && c.max - c.min >= 360), endless: c.endless,
     }]
   })
   return { engine: [...engine, SEED], common: COMMON }
@@ -78,13 +80,14 @@ function valueAt(base: number, target: Target, track: Track, t: number, intensit
   const jump = index ? (hashSeed(index, 977) / 0x7fffffff) * 2 - 1 : 0
 
   if (target.cyclic) {
+    const curve = target.endless ? 'linear' : track.curve
     let turn: number
-    if (track.curve === 'sine') turn = (track.amount * intensity * sway) / 2
+    if (curve === 'sine') turn = (track.amount * intensity * sway) / 2
     else {
       const sign = track.amount < 0 ? -1 : 1
-      const shape = track.curve === 'ease' ? smooth : track.curve === 'spring' ? spring : (x: number) => x
+      const shape = curve === 'ease' ? smooth : curve === 'spring' ? spring : (x: number) => x
       // Whole turns only, or the loop would not close.
-      turn = sign * (track.curve === 'step' ? index / rate : Math.floor(t * rate) + shape(u))
+      turn = sign * (curve === 'step' ? index / rate : Math.floor(t * rate) + shape(u))
     }
     const v = (base - target.min) / range + turn
     return target.min + (v - Math.floor(v)) * range

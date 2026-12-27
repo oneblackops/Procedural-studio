@@ -1,6 +1,5 @@
 import { Dices, Download, FolderOpen, Plus, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { parseHex } from '../lib/color'
 import { PRESETS, toSwatches } from '../lib/palettes'
 import { isFontFile } from '../lib/fontFile'
 import { MAX_SEED, randomSeed } from '../lib/random'
@@ -12,7 +11,7 @@ import { addFontFiles } from '../state/fontStore'
 import { useStudio } from '../state/StudioContext'
 import { download } from '../utils/exportMedia'
 import { DEFAULT_IMPORT, presetText, SAMPLE } from '../utils/presetIO'
-import { Button, Choice, LinkButton, NumberField, Section, Select, Slider, SwatchPicker, TextField, Toggle } from './controls'
+import { Button, Choice, HexField, LinkButton, NumberField, Section, Select, Slider, SwatchPicker, TextField, Toggle } from './controls'
 import { EFFECTS } from './effects'
 import { FontPicker } from './FontPicker'
 
@@ -152,28 +151,9 @@ function AssetPanel() {
 function SwatchRow({ swatch, index, canRemove, onColor, onRemove }: {
   swatch: Swatch; index: number; canRemove: boolean; onColor: (color: string) => void; onRemove: () => void
 }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const invalid = draft !== null && !parseHex(draft)
-  const commit = () => {
-    const color = draft === null ? null : parseHex(draft)
-    if (color) onColor(color)
-    setDraft(null)
-  }
   return (
     <li className="flex items-center gap-2">
-      <input
-        type="color" value={swatch.color} aria-label={`Colour ${index + 1}`}
-        onChange={(e) => onColor(e.target.value)} className="color-well h-7 w-9 rounded-md ring-1 ring-edge"
-      />
-      <input
-        type="text" value={draft ?? swatch.color} aria-label={`Colour ${index + 1} hex code`} aria-invalid={invalid}
-        spellCheck={false} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit()
-          if (e.key === 'Escape') setDraft(null)
-        }}
-        className={`h-7 min-w-0 flex-1 rounded-md bg-raised px-2 font-mono text-xs ${invalid ? 'text-alert' : ''}`}
-      />
+      <HexField label={`Colour ${index + 1}`} value={swatch.color} onChange={onColor} />
       <button
         type="button" disabled={!canRemove} onClick={onRemove} aria-label={`Remove colour ${index + 1}`}
         className="grid size-7 place-items-center rounded-md text-soft hover:bg-raised hover:text-text disabled:opacity-30"

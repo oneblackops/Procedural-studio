@@ -61,6 +61,7 @@ Stack: Vite 8, React 19, TypeScript 7, Tailwind CSS 4, roughjs, imagetracerjs, g
 
 - **Hidden** draws the engine's artwork only: no words, labels, badges or numbers, and every brand role is off (`driveOf` in `render.ts`). Three engines are made from the brand or the words, so they still draw them: Hand-drawn, Glyph matrix and Repeating type. So do settings that name the brand as a shape or picture, such as Bubble pack's "Brand shape".
 - **Every other style** has a 3x3 pad, horizontal and vertical placement, and X/Y offsets (`placeBlock` in `text.ts`).
+- **Text colour and background:** text colour for every style; box colour, opacity, width and height for Panel, Card, Glass and Banner (`look`, `fitHeight` in `text.ts`). Colours are Auto, a swatch or a custom hex. Stored with the words (`CopySettings`), so all three tabs and every engine share them; the text style and placement stay per engine. A size of 0 fits the words. In a box set by hand, the words wrap, and shrink only if they do not fit. A banner that is narrowed or see-through floats over the artwork instead of taking a strip of the page.
 - **Modular grid line drawings:** six extra grid types (twisted ribbon, wave-stack, dual-focal lattice, asymptotic curves, orbital funnel, radar arcs) live in `effects/drafting.ts`. Each has its own settings; all share position, line and highlight colour, and a gap around plain text. The `phase` control drives their motion and has a different label for each type.
 - **Modular grid badges:** random scatter, aligned grid, or manual / edge, where they can be dragged on the Tab 1 canvas (`CanvasHandles.tsx`).
 - **Dots & dither callouts** are off by default behind one toggle.
@@ -72,6 +73,7 @@ Each engine remembers its own settings, text layout, colours and motion. Words, 
 It animates the live brand system, not a copy, so changes made in either tab show in both.
 
 - **Drivers:** any slider of the open engine, plus brand, text and seed, on a Sine, Spring, Step, Ease or Linear curve.
+- **Wireframe tilt and roll** always turn full circles at a steady pace (`ui().turn`, `endless` in `curves.ts`), whatever curve an older save holds.
 - **Timeline:** play, scrub, loop, 1 to 10 s, 15/24/30/60 fps, speed and intensity.
 - **Exports:** MP4 through WebCodecs and mp4-muxer, falling back to recording in real time (MP4 or WebM); GIF; animated SVG; Lottie JSON.
 

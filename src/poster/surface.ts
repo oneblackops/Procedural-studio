@@ -67,7 +67,7 @@ export interface Surface {
   grain(w: number, h: number, amount: number, seed: number): void
   vignette(w: number, h: number, amount: number): void
   /** Frosted panel that blurs what is behind it. Vector formats get a translucent panel. */
-  glass(x: number, y: number, w: number, h: number, radius: number, blur: number, tint: number): void
+  glass(x: number, y: number, w: number, h: number, radius: number, blur: number, tint: number, color: string): void
   /** Device pixels, for engines computed per pixel. `maxScale` caps the work for soft images. Canvas only. */
   pixels?(w: number, h: number, fill: PixelFill, maxScale?: number): void
   /** A picture made at the size it will be shown, such as a 3D view. Canvas only. */
@@ -282,7 +282,7 @@ export class CanvasSurface implements Surface {
     ctx.fillRect(0, 0, w, h)
   }
 
-  glass(x: number, y: number, w: number, h: number, radius: number, blur: number, tint: number) {
+  glass(x: number, y: number, w: number, h: number, radius: number, blur: number, tint: number, color: string) {
     const { ctx } = this
     const m = ctx.getTransform()
     const [px, py, pw, ph] = [m.a * x + m.e, m.d * y + m.f, w * m.a, h * m.d]
@@ -300,7 +300,7 @@ export class CanvasSurface implements Surface {
     ctx.filter = `blur(${blur * m.a}px) saturate(1.25)`
     ctx.drawImage(copy, px - edge, py - edge)
     ctx.restore()
-    this.paint(shape, { fill: '#ffffff', opacity: tint })
+    this.paint(shape, { fill: color, opacity: tint })
     this.paint(shape, { stroke: '#ffffff', width: 1.5, opacity: 0.55 })
   }
 
@@ -456,8 +456,8 @@ export class SvgSurface implements Surface {
     this.body.push(`<rect width="${w}" height="${h}" fill="url(#vignette)"/>`)
   }
 
-  glass(x: number, y: number, w: number, h: number, radius: number, _blur: number, tint: number) {
-    this.rect(x, y, w, h, { fill: '#ffffff', opacity: tint }, radius)
+  glass(x: number, y: number, w: number, h: number, radius: number, _blur: number, tint: number, color: string) {
+    this.rect(x, y, w, h, { fill: color, opacity: tint }, radius)
     this.rect(x, y, w, h, { stroke: '#ffffff', width: 1.5, opacity: 0.55 }, radius)
   }
 
@@ -535,8 +535,8 @@ export class SceneSurface implements Surface {
   vignette(w: number, h: number, amount: number) {
     this.nodes.push({ k: 'finish', key: `vignette${amount}`, replay: (s) => s.vignette(w, h, amount) })
   }
-  glass(x: number, y: number, w: number, h: number, radius: number, _blur: number, tint: number) {
-    this.rect(x, y, w, h, { fill: '#ffffff', opacity: tint }, radius)
+  glass(x: number, y: number, w: number, h: number, radius: number, _blur: number, tint: number, color: string) {
+    this.rect(x, y, w, h, { fill: color, opacity: tint }, radius)
     this.rect(x, y, w, h, { stroke: '#ffffff', width: 1.5, opacity: 0.55 }, radius)
   }
 }

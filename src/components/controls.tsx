@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react'
 import { useId, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react'
+import { parseHex } from '../lib/color'
 import type { Swatch } from '../lib/types'
 
 export function Section({ title, action, children, closed = false }: {
@@ -182,10 +183,41 @@ export function TextField(props: { label: string; value: string; rows?: number; 
   )
 }
 
-export function SwatchPicker(props: {
-  label: string; palette: Swatch[]; value: string; allowNone?: boolean; allowAuto?: boolean; onChange: (id: string) => void
+/** A colour well with its hex code. Half-typed codes never reach the artwork. */
+export function HexField({ label, value, fallback = '#ffffff', className = '', onChange }: {
+  label: string; value: string | null; fallback?: string; className?: string; onChange: (color: string) => void
 }) {
-  const known = props.value === 'none' || props.palette.some((c) => c.id === props.value)
+  const [draft, setDraft] = useState<string | null>(null)
+  const invalid = Boolean(draft) && !parseHex(draft!)
+  const commit = () => {
+    const color = draft === null ? null : parseHex(draft)
+    if (color) onChange(color)
+    setDraft(null)
+  }
+  return (
+    <>
+      <input
+        type="color" value={value ?? fallback} aria-label={label}
+        onChange={(e) => onChange(e.target.value)} className={`color-well h-7 w-9 rounded-md ring-1 ring-edge ${className}`}
+      />
+      <input
+        type="text" value={draft ?? value ?? ''} placeholder="#hex" aria-label={`${label} hex code`} aria-invalid={invalid}
+        spellCheck={false} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit()
+          if (e.key === 'Escape') setDraft(null)
+        }}
+        className={`h-7 min-w-0 flex-1 rounded-md bg-raised px-2 font-mono text-xs ${invalid ? 'text-alert' : ''}`}
+      />
+    </>
+  )
+}
+
+export function SwatchPicker(props: {
+  label: string; palette: Swatch[]; value: string; allowNone?: boolean; allowAuto?: boolean; allowCustom?: boolean; onChange: (id: string) => void
+}) {
+  const custom = props.allowCustom && props.value.startsWith('#') ? props.value : null
+  const known = props.value === 'none' || custom !== null || props.palette.some((c) => c.id === props.value)
   const active = known ? props.value : props.allowAuto ? 'auto' : props.allowNone ? 'none' : props.palette[0].id
   const ring = (on: boolean) => (on ? 'ring-2 ring-text ring-offset-2 ring-offset-panel' : 'ring-1 ring-edge')
   return (
@@ -214,6 +246,15 @@ export function SwatchPicker(props: {
           />
         ))}
       </div>
+      {props.allowCustom && (
+        <div className="mt-2 flex items-center gap-2 text-xs text-soft">
+          Custom
+          <HexField
+            label={`${props.label}, custom`} value={custom} fallback={props.palette.find((c) => c.id === active)?.color}
+            className={custom ? '!ring-2 !ring-text' : ''} onChange={props.onChange}
+          />
+        </div>
+      )}
     </div>
   )
 }

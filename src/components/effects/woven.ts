@@ -2,6 +2,7 @@ import { mixHex, multiplyHex, hexChannels, rgbToHex } from '../../lib/color'
 import { createRng, hashSeed } from '../../lib/random'
 import { multiply, rotate, translate } from '../../lib/geometry'
 import type { Pt } from '../../lib/types'
+import { pickColor } from '../../poster/colors'
 import { drawText, fontOf, layoutText, placeBlock } from '../../poster/text'
 import { ui, type Effect, type RenderEnv } from '../../poster/types'
 import { Batch, dealer, mod, polyline } from './shared'
@@ -224,7 +225,8 @@ export const woven: Effect<P> = {
     const tx = beside ? left + mark + gap : left
     const ty = beside ? top : top + mark + gap
     const boxW = beside ? blockW : totalW
-    drawText(s, head, tx, ty, boxW, text.align, pal.fg)
-    drawText(s, sub, tx, ty + head.height, boxW, text.align, pal.fg, 0.8)
+    const chosen = pickColor(env.palette, text.inkId)
+    drawText(s, head, tx, ty, boxW, text.align, chosen ?? pal.fg)
+    drawText(s, sub, tx, ty + head.height, boxW, text.align, chosen ?? pal.fg, chosen ? 1 : 0.8)
   },
 }

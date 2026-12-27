@@ -38,7 +38,7 @@ function pageOf(doc: PosterDoc, asset: Asset | null) {
   const H = h - frame * 2
   const U = Math.min(W, H)
   const stampSize = drive === 'stamp' && !shown ? U * 0.14 * brand.scale : 0
-  const banner = text.style === 'banner' ? placeBanner({ W, H, U, text, stampSize, pal }) : null
+  const banner = text.style === 'banner' ? placeBanner({ W, H, U, text, stampSize, pal, palette: doc.palette }, EFFECTS[doc.mode].vector === false) : null
   const strip = banner?.docked ? banner.rect.h : 0
   const top = text.position === 'top' ? strip : 0
   return { w, h, W, H, U, frame, pal, drive, shown, stampSize, banner, strip, top }
@@ -48,6 +48,13 @@ function pageOf(doc: PosterDoc, asset: Asset | null) {
 export function engineArea(doc: PosterDoc, asset: Asset | null) {
   const { W, H, U, frame, strip, top } = pageOf(doc, asset)
   return { x: frame, y: frame + top, w: W, h: H - strip, U }
+}
+
+/** Size of the box behind the words, as shares of the page. Null when there is none. */
+export function textBoxSize(doc: PosterDoc, asset: Asset | null) {
+  const { W, H, U, pal, stampSize, banner } = pageOf(doc, asset)
+  const placed = banner ?? placeText({ W, H, U, text: doc.text, stampSize, pal, palette: doc.palette }, false)
+  return placed && { w: placed.rect.w / W, h: placed.rect.h / H }
 }
 
 const backdrops = new WeakMap<PosterDoc, { asset: Asset | null; scale: number; canvas: HTMLCanvasElement }>()
@@ -174,7 +181,8 @@ export function renderToCanvas(canvas: HTMLCanvasElement, doc: PosterDoc, asset:
   canvas.height = Math.max(1, Math.round(h * pixelScale))
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('The browser could not create an image this large.')
-  renderPoster(new CanvasSurface(ctx, canvas.width / w), doc, asset)
+  // Whole pixels rarely match the page's shape exactly. Covering both sides leaves no unpainted line at an edge.
+  renderPoster(new CanvasSurface(ctx, Math.max(canvas.width / w, canvas.height / h)), doc, asset)
 }
 
 export function renderToSvg(doc: PosterDoc, asset: Asset | null): string {

@@ -6,7 +6,7 @@ import { PRESETS, toSwatches } from '../lib/palettes'
 import { MAX_SEED } from '../lib/random'
 import type { AssetSource, ImportOptions, Swatch } from '../lib/types'
 import {
-  ENGINE_IDS, MAX_SIDE, MIN_SIDE, MODE_IDS, type BrandSettings, type CanvasSettings, type ColorSettings, type CopySettings, type LayoutSettings,
+  ENGINE_IDS, MAX_SIDE, MIN_BOX, MIN_SIDE, MODE_IDS, type BrandSettings, type CanvasSettings, type ColorSettings, type CopySettings, type LayoutSettings,
   type ModeId, type Params, type Track,
 } from '../poster/types'
 
@@ -18,7 +18,7 @@ export const DEFAULT_IMPORT: ImportOptions = {
 
 export const DEFAULT_COPY: CopySettings = {
   headline: 'Small studio. Long horizon.', sub: 'One system, endless variations.', tags: 'est. 2026\nv1.0\nbuild log\nopen beta',
-  font: 'serif', weight: 0, italic: false,
+  font: 'serif', weight: 0, italic: false, inkId: 'auto', boxId: 'auto', boxOpacity: -1, boxW: 0, boxH: 0,
 }
 
 export const DEFAULT_BRAND: BrandSettings = {
@@ -82,6 +82,9 @@ function like<T extends object>(defaults: T, value: unknown): T {
 const swatchId = (v: unknown, special: string[], fallback: string) =>
   typeof v === 'string' && (special.includes(v) || /^s\d{1,6}$/.test(v)) ? v : fallback
 
+/** A swatch, or any colour as a hex code. */
+const colorId = (v: unknown) => (typeof v === 'string' && v.startsWith('#') && parseHex(v)) || swatchId(v, ['auto'], 'auto')
+
 function params(mode: ModeId, value: unknown): Params {
   const { defaults, controls } = EFFECTS[mode]
   const out = like(defaults, value)
@@ -110,7 +113,11 @@ function completePoster(value: unknown): PosterState {
       grain: clamp(canvas.grain, 0, 1, 0.15), vignette: clamp(canvas.vignette, 0, 1, 0), frame: clamp(canvas.frame, 0, 0.2, 0),
       frameId: swatchId(canvas.frameId, ['auto'], 'auto'),
     },
-    copy: { ...copy, weight: clamp(copy.weight, 0, 1000, 0) },
+    copy: {
+      ...copy, weight: clamp(copy.weight, 0, 1000, 0), inkId: colorId(copy.inkId), boxId: colorId(copy.boxId),
+      boxOpacity: copy.boxOpacity < 0 ? -1 : Math.min(1, copy.boxOpacity),
+      boxW: copy.boxW > 0 ? clamp(copy.boxW, MIN_BOX.w, 1, 0) : 0, boxH: copy.boxH > 0 ? clamp(copy.boxH, MIN_BOX.h, 1, 0) : 0,
+    },
     brand: {
       ...brand,
       drive: oneOf(brand.drive, ['none', 'hero', 'mask', 'tile', 'repel', 'scatter', 'stamp'], 'stamp'),

@@ -4,7 +4,7 @@ import { ui, type Effect, type RenderEnv } from '../../poster/types'
 import { TAU, TONE_SOURCES } from './shared'
 
 interface P {
-  region: string; count: number; minSize: number; maxSize: number; gap: number; variety: number; regionSize: number
+  region: string; count: number; minSize: number; maxSize: number; gap: number; variety: number; regionSize: number; hollow: number
   density: string; contrast: number; sourceScale: number; invert: boolean
   style: string; stroke: number; rings: number; colors: number; glassTint: number
   breathe: number; phase: number; grown: number
@@ -22,7 +22,7 @@ function pack(env: RenderEnv, p: P): Bubble[] {
   const { W, H, U, seed, textRect, text, brand } = env
   const room = textRect && text.style === 'free' ? textRect : null
   const key = JSON.stringify([
-    W, H, seed, p.region, p.count, p.minSize, p.maxSize, p.gap, p.variety, p.regionSize, p.density, p.contrast, p.sourceScale, p.invert,
+    W, H, seed, p.region, p.count, p.minSize, p.maxSize, p.gap, p.variety, p.regionSize, p.hollow, p.density, p.contrast, p.sourceScale, p.invert,
     room, env.repelling, brand.scale, brand.rotate, brand.x, brand.y, brand.clearance,
   ])
   // Packing is the slow part, and most changes and every animation frame leave it alone.
@@ -44,6 +44,7 @@ function pack(env: RenderEnv, p: P): Bubble[] {
     }
     if (p.region === 'circle') r = Math.min(r, (U / 2) * p.regionSize - Math.hypot(x - W / 2, y - H / 2))
     else if (inside) r = Math.min(r, -inside(x, y))
+    if (p.hollow > 0) r = Math.min(r, Math.hypot(x - W / 2, y - H / 2) - (U / 2) * p.hollow)
     if (r < least) continue
     if (room) {
       const [dx, dy] = [Math.max(room.x - x, 0, x - room.x - room.w), Math.max(room.y - y, 0, y - room.y - room.h)]
@@ -66,7 +67,7 @@ export const bubbles: Effect<P> = {
   label: 'Bubble pack',
   vector: true,
   defaults: {
-    region: 'page', count: 260, minSize: 0.007, maxSize: 0.17, gap: 0.004, variety: 0.7, regionSize: 0.9,
+    region: 'page', count: 260, minSize: 0.007, maxSize: 0.17, gap: 0.004, variety: 0.7, regionSize: 0.9, hollow: 0,
     density: 'none', contrast: 1.4, sourceScale: 1, invert: false,
     style: 'mixed', stroke: 0.003, rings: 0, colors: 4, glassTint: 0.65,
     breathe: 0.25, phase: 0, grown: 1,
@@ -83,6 +84,7 @@ export const bubbles: Effect<P> = {
     c.slider('maxSize', 'Largest', 0.01, 0.45, 0.005),
     c.slider('variety', 'Size variety', 0, 1, 0.05),
     c.slider('gap', 'Gap', 0, 0.04, 0.001),
+    c.slider('hollow', 'Centre void radius', 0, 0.6, 0.01),
     c.heading('Size map'),
     c.choice('density', 'Sized by', { none: 'Chance', ...TONE_SOURCES }, 3),
     c.slider('contrast', 'Contrast', 0.3, 5, 0.1, mapped),

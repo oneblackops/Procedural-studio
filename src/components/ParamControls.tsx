@@ -1,4 +1,5 @@
-import type { Align, Control, LayoutSettings, ParamValue } from '../poster/types'
+import { textBoxSize } from '../poster/render'
+import { MIN_BOX, type Align, type Control, type LayoutSettings, type ParamValue } from '../poster/types'
 import { useStudio } from '../state/StudioContext'
 import { Choice, LinkButton, PlacementPad, Section, Slider, SwatchPicker, TextField, Toggle } from './controls'
 import { EFFECTS } from './effects'
@@ -90,15 +91,40 @@ function PlacementControls() {
   )
 }
 
+/** Colour, opacity and size of the box behind the words. */
+function BoxControls() {
+  const { doc, asset, palette, patchCopy, patchLayout } = useStudio()
+  const { text } = doc
+  // While the box fits its words, the sliders show the size it has, and start from there.
+  const now = textBoxSize(doc, asset) ?? { w: 0.5, h: 0.2 }
+  const percent = (share: number) => Math.round(share * 100)
+  const opacity = text.boxOpacity >= 0 ? text.boxOpacity : text.style === 'glass' ? (EFFECTS[doc.mode].vector ? 0.6 : 0.24) : 1
+  return (
+    <>
+      <h3 className="mt-2 border-t border-line pt-3 text-xs font-semibold">Text background</h3>
+      <SwatchPicker label="Background colour" palette={palette} value={text.boxId} allowAuto allowCustom onChange={(boxId) => patchCopy({ boxId })} />
+      <Slider label="Background opacity" unit="%" value={percent(opacity)} min={0} max={100} defaultValue={-100} onChange={(v) => patchCopy({ boxOpacity: v < 0 ? -1 : v / 100 })} />
+      <Slider label="Box width" unit="%" value={percent(text.boxW || now.w)} min={MIN_BOX.w * 100} max={100} defaultValue={0} onChange={(v) => patchCopy({ boxW: v / 100 })} />
+      <Slider label="Box height" unit="%" value={percent(text.boxH || now.h)} min={MIN_BOX.h * 100} max={100} defaultValue={0} onChange={(v) => patchCopy({ boxH: v / 100 })} />
+      <div className="flex items-center justify-between gap-2 text-xs text-soft">
+        {text.boxW || text.boxH ? 'Box size is set by hand.' : 'The box fits its words.'}
+        {(text.boxW > 0 || text.boxH > 0 || text.width !== 1) && (
+          <LinkButton onClick={() => { patchCopy({ boxW: 0, boxH: 0 }); patchLayout({ width: 1 }) }}>Fit to words</LinkButton>
+        )}
+      </div>
+    </>
+  )
+}
+
 function TextPanel() {
-  const { poster, doc, patchCopy, patchLayout } = useStudio()
+  const { poster, doc, palette, patchCopy, patchLayout } = useStudio()
   const { copy } = poster
   const { text } = doc
   const { usesTags, holdsText } = EFFECTS[poster.mode]
   // These engines spell the headline out as their pattern, with or without a text block.
   const inEngine = poster.mode === 'type' || (poster.mode === 'ascii' && Boolean(doc.params.letters))
   const shown = text.style !== 'none'
-  const boxed = ['card', 'glass', 'panel'].includes(text.style)
+  const boxed = text.style !== 'none' && text.style !== 'free'
   return (
     <Section title="Text and brand overlay">
       <Choice label="Text style" columns={3} value={text.style} options={STYLES} onChange={(style) => patchLayout({ style })} />
@@ -116,10 +142,12 @@ function TextPanel() {
       {shown && (
         <>
           <Slider label="Text size" value={text.size} min={0.4} max={2.5} step={0.05} defaultValue={1} onChange={(size) => patchLayout({ size })} />
-          {!(text.style === 'free' && holdsText) && (
+          {text.style === 'free' && !holdsText && (
             <Slider label="Block width" value={text.width} min={0.35} max={1.3} step={0.01} defaultValue={1} onChange={(width) => patchLayout({ width })} />
           )}
-          {boxed && <Slider label="Corner radius" value={text.corner} min={0} max={0.1} step={0.002} defaultValue={0} onChange={(corner) => patchLayout({ corner })} />}
+          <SwatchPicker label="Text colour" palette={palette} value={text.inkId} allowAuto allowCustom onChange={(inkId) => patchCopy({ inkId })} />
+          {boxed && <BoxControls />}
+          {boxed && text.style !== 'banner' && <Slider label="Corner radius" value={text.corner} min={0} max={0.1} step={0.002} defaultValue={0} onChange={(corner) => patchLayout({ corner })} />}
           {(text.style === 'card' || text.style === 'glass') && <Toggle label="Short rules" checked={text.rule} onChange={(rule) => patchLayout({ rule })} />}
           <PlacementControls />
         </>

@@ -40,7 +40,7 @@ export type ModeId = (typeof MODE_IDS)[number]
 export type FontId = 'serif' | 'sans' | 'mono'
 export type Align = 'left' | 'center' | 'right'
 
-/** Words and typeface: shared by every engine. */
+/** Words, typeface, colours and box: shared by every engine and tab. */
 export interface CopySettings {
   headline: string
   sub: string
@@ -51,7 +51,19 @@ export interface CopySettings {
   /** 0 picks a sensible weight for the font. */
   weight: number
   italic: boolean
+  /** Colour of the words: 'auto', a swatch id, or a hex code. */
+  inkId: string
+  /** The box behind the words, for Panel, Card, Glass and Banner. Colour as above. */
+  boxId: string
+  /** Below 0 is automatic: solid, or a light frost for Glass. */
+  boxOpacity: number
+  /** Size as a share of the page. 0 fits the words. */
+  boxW: number
+  boxH: number
 }
+
+/** Smallest text box, as shares of the page. */
+export const MIN_BOX = { w: 0.1, h: 0.05 }
 
 /** How the words sit on the canvas: kept per engine. */
 export interface LayoutSettings {
@@ -191,6 +203,8 @@ export type Control = Base & (
     type: 'slider'; key: string; min: number; max: number; step?: number; unit?: string
     /** 0 and 1 look identical, so motion can run through it forever. */
     cyclic?: boolean
+    /** A full circle that motion only ever turns through at a steady pace. */
+    endless?: boolean
   }
   | { type: 'toggle'; key: string }
   | { type: 'choice'; key: string; options: { value: string; label: string }[]; columns?: number }
@@ -207,6 +221,8 @@ export function ui<P>() {
       ({ type: 'slider', key, label, min, max, step, when, unit }),
     cycle: (key: KeysOf<P, number>, label: string, when?: When): Control =>
       ({ type: 'slider', key, label, min: 0, max: 1, step: 0.01, cyclic: true, when }),
+    turn: (key: KeysOf<P, number>, label: string, when?: When): Control =>
+      ({ type: 'slider', key, label, min: -180, max: 180, step: 1, unit: '°', cyclic: true, endless: true, when }),
     toggle: (key: KeysOf<P, boolean>, label: string, when?: When): Control => ({ type: 'toggle', key, label, when }),
     choice: (key: KeysOf<P, string>, label: string, options: Record<string, string>, columns?: number, when?: When): Control =>
       ({ type: 'choice', key, label, columns, when, options: Object.entries(options).map(([value, name]) => ({ value, label: name })) }),
