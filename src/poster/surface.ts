@@ -468,7 +468,7 @@ export class SvgSurface implements Surface {
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">` +
       (css ? `<style>${css}</style>` : '') +
       `<defs><clipPath id="page"><rect width="${w}" height="${h}"/></clipPath>${this.defs.join('')}</defs>` +
-      `<g clip-path="url(#page)">${this.body.join('')}</g></svg>`
+      `<g clip-path="url(#page)" stroke-miterlimit="10">${this.body.join('')}</g></svg>`
     )
   }
 }

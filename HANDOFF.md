@@ -61,6 +61,7 @@ Stack: Vite 8, React 19, TypeScript 7, Tailwind CSS 4, roughjs, imagetracerjs, g
 
 - **Hidden** draws the engine's artwork only: no words, labels, badges or numbers, and every brand role is off (`driveOf` in `render.ts`). Three engines are made from the brand or the words, so they still draw them: Hand-drawn, Glyph matrix and Repeating type. So do settings that name the brand as a shape or picture, such as Bubble pack's "Brand shape".
 - **Every other style** has a 3x3 pad, horizontal and vertical placement, and X/Y offsets (`placeBlock` in `text.ts`).
+- **Modular grid line drawings:** six extra grid types (twisted ribbon, wave-stack, dual-focal lattice, asymptotic curves, orbital funnel, radar arcs) live in `effects/drafting.ts`. Each has its own settings; all share position, line and highlight colour, and a gap around plain text. The `phase` control drives their motion and has a different label for each type.
 - **Modular grid badges:** random scatter, aligned grid, or manual / edge, where they can be dragged on the Tab 1 canvas (`CanvasHandles.tsx`).
 - **Dots & dither callouts** are off by default behind one toggle.
 

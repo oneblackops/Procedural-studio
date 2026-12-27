@@ -374,7 +374,7 @@ function lottieFrom(frames: SceneNode[][], doc: PosterDoc, motion: MotionSetting
         ? { d: [...p.dash.map((v, i) => ({ n: i % 2 ? 'g' : 'd', nm: `d${i}`, v: still(r2(v * scale)) })), { n: 'o', nm: 'offset', v: still(r2((p.dashOffset ?? 0) * scale)) }] }
         : {}
       out.push({
-        ty: 'st', nm: 'Stroke', c: still(rgb(p.stroke)), o, w: still(r2((p.width ?? 1) * scale)), ml: 4,
+        ty: 'st', nm: 'Stroke', c: still(rgb(p.stroke)), o, w: still(r2((p.width ?? 1) * scale)), ml: 10,
         lc: { butt: 1, round: 2, square: 3 }[p.cap ?? 'butt'], lj: { miter: 1, round: 2, bevel: 3 }[p.join ?? 'miter'], ...dash,
       })
     }

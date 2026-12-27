@@ -4,9 +4,10 @@ import type { Pt } from '../../lib/types'
 import { readableOn } from '../../poster/colors'
 import { fontOf, FONTS, measure } from '../../poster/text'
 import { ui, type Effect, type Rect, type RenderEnv } from '../../poster/types'
+import { draftControls, draftDefaults, DRAFTS, isDraft, renderDraft, type DraftParams } from './drafting'
 import { Batch, box, dot, mod, plus, polyline, sparkle, TAU, flowAround } from './shared'
 
-export interface GridParams {
+export interface GridParams extends DraftParams {
   geometry: string; cols: number; rows: number; vanishX: number; vanishY: number; spacing: number; phase: number
   weight: number; dash: number; lineOpacity: number; accentLines: boolean
   fill: number; fillOpacity: number; gap: number; corner: number
@@ -19,6 +20,8 @@ type P = GridParams
 
 const c = ui<P>()
 const is = (...ids: string[]) => (p: P) => ids.includes(p.geometry)
+/** The original geometries share columns, rows, cells and nodes. */
+const cellular = (p: P) => !isDraft(p)
 const tagged = (...modes: string[]) => (p: P) => p.tags && (!modes.length || modes.includes(p.tagMode))
 /** One phase cycle advances this many cells, and random picks repeat at the same interval, so it loops. */
 const periodOf = (p: P) => (p.geometry === 'golden' ? 4 : 8)
@@ -267,35 +270,38 @@ export const grid: Effect<P> = {
     fill: 0, fillOpacity: 1, gap: 0.12, corner: 0,
     node: 'sparkle', nodeShare: 0.18, nodeSize: 1, tags: true, tagSize: 1,
     tagMode: 'scatter', tagCount: 4, tagSpread: 1, tagMargin: 0.05, tagCols: 2, tagGap: 0.02, tagAcross: 'left', tagDown: 'top', tagPoints: [],
+    ...draftDefaults,
   },
   layout: { style: 'banner', align: 'left', position: 'bottom' },
   usesTags: true,
   tiles: true,
   repels: true,
   controls: [
-    c.choice('geometry', 'Geometry', {
+    c.choice('geometry', 'Grid type', {
       'one-point': '1-point', 'two-point': '2-point', isometric: 'Isometric', polar: 'Polar', orthogonal: 'Orthogonal', golden: 'Golden', bento: 'Bento',
-    }, 3),
-    c.slider('cols', 'Columns', 1, 24),
-    c.slider('rows', 'Rows', 1, 40),
+      ...DRAFTS,
+    }, 2),
+    ...draftControls(),
+    c.slider('cols', 'Columns', 1, 24, 1, cellular),
+    c.slider('rows', 'Rows', 1, 40, 1, cellular),
     c.slider('spacing', 'Depth spacing', 0.05, 0.8, 0.01, is('one-point', 'two-point')),
-    c.slider('vanishX', 'Vanishing point X', 0, 1, 0.01, (p) => !is('orthogonal', 'bento')(p)),
-    c.slider('vanishY', 'Vanishing point Y', 0, 1, 0.01, (p) => !is('orthogonal', 'bento')(p)),
-    c.cycle('phase', 'Drift'),
-    c.heading('Lines'),
-    c.slider('weight', 'Line weight', 0, 12, 0.1),
-    c.slider('dash', 'Dash length', 0, 60, 1),
-    c.slider('lineOpacity', 'Line strength', 0, 1, 0.05),
-    c.toggle('accentLines', 'Accent colour lines'),
-    c.heading('Cells'),
-    c.slider('fill', 'Filled cells', 0, 1, 0.01),
-    c.slider('fillOpacity', 'Fill strength', 0.05, 1, 0.05, (p) => p.fill > 0),
+    c.slider('vanishX', 'Vanishing point X', 0, 1, 0.01, (p) => cellular(p) && !is('orthogonal', 'bento')(p)),
+    c.slider('vanishY', 'Vanishing point Y', 0, 1, 0.01, (p) => cellular(p) && !is('orthogonal', 'bento')(p)),
+    c.cycle('phase', 'Drift', cellular),
+    c.heading('Lines', cellular),
+    c.slider('weight', 'Line weight', 0, 12, 0.1, cellular),
+    c.slider('dash', 'Dash length', 0, 60, 1, cellular),
+    c.slider('lineOpacity', 'Line strength', 0, 1, 0.05, cellular),
+    c.toggle('accentLines', 'Accent colour lines', cellular),
+    c.heading('Cells', cellular),
+    c.slider('fill', 'Filled cells', 0, 1, 0.01, cellular),
+    c.slider('fillOpacity', 'Fill strength', 0.05, 1, 0.05, (p) => cellular(p) && p.fill > 0),
     c.slider('gap', 'Cell gap', 0, 0.6, 0.01, is('bento')),
     c.slider('corner', 'Cell corners', 0, 1, 0.05, is('bento')),
-    c.heading('Nodes'),
-    c.choice('node', 'Node shape', { none: 'None', dot: 'Dots', cross: 'Crosses', sparkle: 'Sparkles', number: 'Numbers', brand: 'Brand' }, 3),
-    c.slider('nodeShare', 'Node amount', 0, 1, 0.01, (p) => p.node !== 'none'),
-    c.slider('nodeSize', 'Node size', 0.3, 8, 0.1, (p) => p.node !== 'none'),
+    c.heading('Nodes', cellular),
+    c.choice('node', 'Node shape', { none: 'None', dot: 'Dots', cross: 'Crosses', sparkle: 'Sparkles', number: 'Numbers', brand: 'Brand' }, 3, cellular),
+    c.slider('nodeShare', 'Node amount', 0, 1, 0.01, (p) => cellular(p) && p.node !== 'none'),
+    c.slider('nodeSize', 'Node size', 0.3, 8, 0.1, (p) => cellular(p) && p.node !== 'none'),
     c.heading('Badges'),
     c.toggle('tags', 'Technical badges'),
     c.choice('tagMode', 'Badge placement', { scatter: 'Random scatter', aligned: 'Aligned grid', edge: 'Manual / edge' }, 2, tagged()),
@@ -309,9 +315,10 @@ export const grid: Effect<P> = {
     c.slider('tagGap', 'Badge gap', 0, 0.15, 0.005, tagged('aligned')),
   ],
   motion: [{ target: 'p:phase', curve: 'linear', amount: 1, rate: 1 }],
-  showsBrand: (p) => p.node === 'brand',
+  showsBrand: (p) => cellular(p) && p.node === 'brand',
   ground: () => 'dark',
   render(env, p) {
+    if (isDraft(p)) return renderDraft(env, p)
     const { s, W, H, U, pal, seed, tiling } = env
     const mesh = build(env, p)
     const roll = (salt: number, [i, j]: [number, number]) => hashSeed(seed, salt, i, mod(j, periodOf(p))) / 0x7fffffff
