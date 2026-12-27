@@ -1,26 +1,24 @@
-import type { BrandSettings, Effect, ModeId, TextSettings } from '../../poster/types'
-import { dipole } from './dipole'
+import type { Effect, ModeId } from '../../poster/types'
+import { ascii } from './ascii'
+import { bubbles } from './bubbles'
+import { field } from './field'
+import { grid } from './grid'
 import { halftone } from './halftone'
 import { handDrawn } from './handDrawn'
+import { mesh } from './mesh'
 import { mosaic } from './mosaic'
+import { optical } from './optical'
 import { painterly } from './painterly'
 import { particles } from './particles'
-import { perspective } from './perspective'
+import { ribbons } from './ribbons'
+import { sorting } from './sorting'
+import { sunburst } from './sunburst'
+import { typeBands } from './typeBands'
+import { wireframe } from './wireframe'
 import { woven } from './woven'
 
-export const EFFECTS: { [M in ModeId]: Effect<M> } = {
-  hand: handDrawn, perspective, particles, dipole, halftone, woven, mosaic, painterly,
-}
-
-export const MODE_IDS = Object.keys(EFFECTS) as ModeId[]
-
-const TEXT: TextSettings = {
-  show: true, headline: '', sub: '', tags: '', font: 'sans', weight: 0, italic: false, align: 'left', position: 'middle', size: 1, panel: false,
-}
-
-const BRAND: BrandSettings = {
-  placement: 'none', scale: 1, opacity: 1, rotate: 0, x: 0, y: 0, blend: 'normal', color: 'original', tintId: 's0',
-}
-
-export const defaultText = (mode: ModeId): TextSettings => ({ ...TEXT, ...EFFECTS[mode].text })
-export const defaultBrand = (mode: ModeId): BrandSettings => ({ ...BRAND, ...EFFECTS[mode].brand })
+/** Each engine is typed by its own parameters; from here on they are plain data. */
+export const EFFECTS = {
+  hand: handDrawn, grid, particles, field, halftone, woven, mosaic, painterly, ascii, mesh, type: typeBands, sorting,
+  sunburst, ribbons, bubbles, wireframe, optical,
+} as unknown as Record<ModeId, Effect>

@@ -1,5 +1,6 @@
 import { mapSegs, segsBounds, emptyBounds } from './geometry'
 import { importSvg } from './svgImport'
+import { wordmarkShapes } from './textOutline'
 import { loadImage, traceImage } from './trace'
 import type { Asset, AssetSource, ImportOptions, Shape } from './types'
 
@@ -18,6 +19,9 @@ export async function importAsset(source: AssetSource, options: ImportOptions): 
     const result = importSvg(source.text, options.removeBackground)
     shapes = result.shapes
     notes.push(...result.notes)
+  } else if (source.kind === 'text') {
+    if (!source.text.trim()) throw new Error('Type a word to use as the brand.')
+    shapes = wordmarkShapes(source)
   } else {
     shapes = await traceImage(source.dataUrl, options)
   }
@@ -25,7 +29,9 @@ export async function importAsset(source: AssetSource, options: ImportOptions): 
     throw new Error(
       source.kind === 'svg'
         ? 'No drawable shapes were found in this SVG.'
-        : 'Nothing was traced. Adjust the trace settings or try a higher-contrast image.',
+        : source.kind === 'text'
+          ? 'This font has no visible letters for that text.'
+          : 'Nothing was traced. Adjust the trace settings or try a higher-contrast image.',
     )
   }
   if (shapes.length > MAX_SHAPES) {

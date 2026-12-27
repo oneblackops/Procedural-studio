@@ -1,17 +1,46 @@
+import { ChevronDown } from 'lucide-react'
 import { useId, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react'
 import type { Swatch } from '../lib/types'
 
-export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+export function Section({ title, action, children, closed = false }: {
+  title: string; action?: ReactNode; children: ReactNode; closed?: boolean
+}) {
+  const [open, setOpen] = useState(!closed)
   return (
-    <section className="border-b border-line px-4 py-4 last:border-b-0">
-      <div className="mb-3 flex min-h-6 items-center justify-between">
-        <h2 className="text-[13px] font-semibold">{title}</h2>
-        {action}
+    <section className="border-b border-line px-4 py-3 last:border-b-0">
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <h2 className="min-w-0 flex-1 text-[13px] font-semibold">
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-8 w-full items-center gap-1.5 text-left">
+            <ChevronDown size={14} aria-hidden className={`shrink-0 text-soft transition-transform ${open ? '' : '-rotate-90'}`} />
+            {title}
+          </button>
+        </h2>
+        {open && action}
       </div>
-      <div className="flex flex-col gap-3">{children}</div>
+      {open && <div className="flex flex-col gap-3 pt-2 pb-1">{children}</div>}
     </section>
   )
 }
+
+export function Select<T extends string | number>(props: {
+  label: string; value: T; options: { value: T; label: string }[]; hideLabel?: boolean; className?: string; onChange: (value: T) => void
+}) {
+  return (
+    <label className={`flex items-center justify-between gap-2 text-soft ${props.className ?? ''}`}>
+      {!props.hideLabel && props.label}
+      <select
+        aria-label={props.label} value={props.value} className={`h-8 min-w-0 rounded-md bg-raised px-2 text-text ${props.hideLabel ? 'w-full' : ''}`}
+        onChange={(e) => props.onChange(props.options.find((o) => String(o.value) === e.target.value)!.value)}
+      >
+        {props.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </label>
+  )
+}
+
+export const LinkButton = (props: ButtonHTMLAttributes<HTMLButtonElement>) => (
+  <button type="button" {...props} className="rounded px-1.5 py-1 text-xs text-soft hover:bg-raised hover:text-text" />
+)
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 
@@ -111,6 +140,31 @@ export function Choice<T extends string>(props: {
           {o.label}
         </button>
       ))}
+    </div>
+  )
+}
+
+const ACROSS = ['left', 'center', 'right'] as const
+const DOWN = ['top', 'middle', 'bottom'] as const
+
+/** Nine anchors laid out like the page itself. */
+export function PlacementPad(props: {
+  across: (typeof ACROSS)[number]; down: (typeof DOWN)[number]; onChange: (across: (typeof ACROSS)[number], down: (typeof DOWN)[number]) => void
+}) {
+  return (
+    <div role="group" aria-label="Quick position" className="grid size-[88px] shrink-0 grid-cols-3 gap-0.5 rounded-md bg-raised p-1">
+      {DOWN.flatMap((down) => ACROSS.map((across) => {
+        const on = props.across === across && props.down === down
+        const name = down === 'middle' && across === 'center' ? 'Center' : `${down} ${across}`
+        return (
+          <button
+            key={down + across} type="button" aria-pressed={on} aria-label={name} title={name[0].toUpperCase() + name.slice(1)}
+            onClick={() => props.onChange(across, down)} className={`grid place-items-center rounded ${on ? 'bg-text' : 'hover:bg-hover'}`}
+          >
+            <span aria-hidden className={`size-1.5 rounded-full ${on ? 'bg-panel' : 'bg-soft'}`} />
+          </button>
+        )
+      }))}
     </div>
   )
 }

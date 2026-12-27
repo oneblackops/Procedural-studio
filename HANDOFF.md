@@ -1,15 +1,15 @@
 # Procedural Studio: handoff
 
-Last updated 26 December 2026.
+Last updated 27 December 2026.
 
-Tab 1 (Procedural Vector & Textures) is complete and waiting for the owner's final approval. **Tab 2 (Motion & Lottie) is next and has not been started.** Tab 3 (3D Studio) follows it. Do not start a tab until the owner says go; they test each one before the next begins.
+Tab 1 (Brand Systems) and Tab 2 (Motion & Lottie) are built and **waiting for the owner to test them**. Tab 3 (3D Studio) is a placeholder. Do not start it until the owner says go.
 
 ## Rules that apply to everything
 
 - **Fully offline.** No external APIs, AI calls, CDNs or web fonts. Every dependency is installed through npm and bundled.
-- **Tab 1 stays static.** It has no motion, timeline, GIF or video controls. All of that belongs in Tab 2.
 - **The build must work by double-clicking `dist/index.html`.** Browsers block ES modules on `file://`, so `vite.config.ts` emits one classic script. Code splitting and separate worker files will not load that way.
 - **Same settings and seed, same result.** Use `createRng` / `hashSeed` from `src/lib/random.ts`, not `Math.random()`, for anything that affects the artwork.
+- **No fixed looks.** An engine is a set of parameters driven by the brand asset, palette and seed, not a preset.
 - `npm run build` must pass with zero TypeScript errors.
 
 ## Running it
@@ -23,142 +23,94 @@ npm run lint
 
 `dist/index.html` and the dev server are different origins, so saved work and added fonts do not carry between them.
 
-Stack: Vite 8, React 19, TypeScript 7, Tailwind CSS 4, roughjs, imagetracerjs, lucide-react. `three` and `@types/three` are installed for Tab 3 but not used yet.
+Stack: Vite 8, React 19, TypeScript 7, Tailwind CSS 4, roughjs, imagetracerjs, gifenc, mp4-muxer, lucide-react. `three` is installed for Tab 3 but not used yet.
 
 ## What is built
 
 ### Shared sidebar
 
-- **Brand artwork:** SVG, PNG or JPG by browse or drag and drop. PNG and JPG files are traced to vectors, as a line sketch or a colour image. A sample plant loads by default.
-- **Seed:** number field and Randomize Seed.
-- **Colour palette:** editable swatches (up to 12) and preset palettes. The first two swatches are treated as the neutrals (ink and paper); the rest are colours.
+- **Brand asset:** SVG, PNG or JPG (browse or drop), or an editable wordmark. A sample plant loads by default.
+- **Brand role:** Hero, Mask, Tile, Repel, Scatter, Stamp or Off, with scale, rotation, offset, opacity, blend and colour.
+- **Seed** and **colour palette** (up to 12 swatches; the first two are the neutrals).
+- **Canvas:** 1:1, 4:5, 9:16, 16:9 or custom size, grain, vignette and frame.
+- **Preset:** load a brand system JSON. It is saved from Tab 1's export bar.
 
-### Tab 1: eight modes
+### Tab 1: 17 engines
 
-| Mode id | Label | SVG export |
-|---|---|---|
-| `hand` | Hand-drawn | Yes |
-| `perspective` | Perspective grid | Yes |
-| `particles` | Particle waves | Yes |
-| `dipole` | Field lines | Yes |
-| `halftone` | Halftone & stripes (two styles) | Yes |
-| `woven` | Woven plaid | Yes |
-| `mosaic` | Tile mosaic (three formations) | Yes |
-| `painterly` | Painterly grain | No, drawn per pixel |
+| Id | Label | Vector (SVG) | Lottie |
+|---|---|---|---|
+| `hand` | Hand-drawn | Yes | Yes |
+| `grid` | Modular grid | Yes | Yes |
+| `particles` | Dots & dither | Yes | Yes |
+| `field` | Field lines | Yes | Yes |
+| `halftone` | Collage & stripes | Yes | Yes, large |
+| `woven` | Woven plaid | Yes | Yes |
+| `mosaic` | Tile mosaic | Yes | Yes |
+| `painterly` | Painterly grain | No, per pixel | No |
+| `ascii` | Glyph matrix | Yes | No, too many letters |
+| `mesh` | Mesh & glass | No, per pixel | No |
+| `type` | Repeating type | Yes | Yes |
+| `sorting` | Sorting bars | Yes | Yes |
+| `sunburst` | Sunburst (halftone arc, fan, dashes, ripples) | Yes | Yes |
+| `ribbons` | Ribbons & tubes | Yes | Yes |
+| `bubbles` | Bubble pack | Yes | Yes |
+| `wireframe` | Wireframe sphere, or torus | Yes | Yes |
+| `optical` | Optical (checkerboard, dot-ring) | Yes | Yes |
 
-Every mode also has:
+**Text and brand overlay** (Tab 1's right panel; Tab 2 under Design):
 
-- its own remembered settings, text, brand placement and colours
-- aspect ratios 1:1, 4:5, 9:16 and 16:9, and film grain
-- brand artwork as hero, stamp, tiled or scattered, with scale, opacity, rotation, offset and blend mode
-- six alternative-seed previews
-- PNG and JPEG export at 1x, 2x or 3x
+- **Hidden** draws the engine's artwork only: no words, labels, badges or numbers, and every brand role is off (`driveOf` in `render.ts`). Three engines are made from the brand or the words, so they still draw them: Hand-drawn, Glyph matrix and Repeating type. So do settings that name the brand as a shape or picture, such as Bubble pack's "Brand shape".
+- **Every other style** has a 3x3 pad, horizontal and vertical placement, and X/Y offsets (`placeBlock` in `text.ts`).
+- **Modular grid badges:** random scatter, aligned grid, or manual / edge, where they can be dragged on the Tab 1 canvas (`CanvasHandles.tsx`).
+- **Dots & dither callouts** are off by default behind one toggle.
+
+Each engine remembers its own settings, text layout, colours and motion. Words, font, brand and canvas are shared.
+
+### Tab 2: motion
+
+It animates the live brand system, not a copy, so changes made in either tab show in both.
+
+- **Drivers:** any slider of the open engine, plus brand, text and seed, on a Sine, Spring, Step, Ease or Linear curve.
+- **Timeline:** play, scrub, loop, 1 to 10 s, 15/24/30/60 fps, speed and intensity.
+- **Exports:** MP4 through WebCodecs and mp4-muxer, falling back to recording in real time (MP4 or WebM); GIF; animated SVG; Lottie JSON.
 
 ### Fonts
 
-The picker is under **Text > Font** and applies to the current mode's headline and subheadline. Badge tags always use the monospace font.
-
-- **Standard:** system serif, sans and mono.
-- **Installed on this PC:** uses the browser's Local Font Access API (`queryLocalFonts`), which asks for permission. The family list is cached in localStorage. Browsers without the API get a field for typing a font name.
-- **Downloaded files:** TTF, OTF, WOFF and WOFF2, by button or by dropping them on the window. They are stored in IndexedDB and reloaded at startup. They are not installed into Windows.
-- Weight menu, italic switch, search, removal of added fonts, and a notice when a chosen font is missing.
-- SVG exports embed added font files as base64. Installed fonts are referenced by name only.
-
-In saved settings a font is `serif`, `sans`, `mono`, or `custom:Family Name`. `fontOf()` in `src/poster/text.ts` turns that into something drawable.
-
-### Send to Motion Studio
-
-The button stores a snapshot in shared state as `handoff`, and it survives a reload. The Motion tab currently shows only a placeholder: a still preview drawn from that snapshot.
+System serif, sans and mono; fonts installed on the PC (Local Font Access API); and TTF, OTF, WOFF and WOFF2 files kept in IndexedDB. Presets store a font's name, not its file.
 
 ## How the code fits together
 
 | Path | Purpose |
 |---|---|
-| `src/App.tsx` | Tabs and page layout |
-| `src/state/StudioContext.tsx` | Shared state, saving to localStorage, `useStudio()` |
-| `src/state/fontStore.ts` | Installed and added fonts, `useFonts()` |
-| `src/studios/` | One file per tab; `ComingNext.tsx` holds the placeholders |
-| `src/components/effects/` | One file per mode, plus the registry in `index.ts` |
-| `src/components/ParamControls.tsx` | Builds a mode's sliders from its `controls` list |
-| `src/components/PosterCanvas.tsx` | Live preview canvas |
-| `src/poster/surface.ts` | Drawing interface with canvas and SVG versions |
+| `src/state/StudioContext.tsx` | Shared state, saved under `procedural-studio/v3` (v2 is migrated) |
+| `src/utils/presetIO.ts` | `BrandSystem`, defaults, and strict checking of loaded presets |
+| `src/utils/exportMedia.ts` | Every file export |
+| `src/components/effects/` | One file per engine, helpers in `shared.ts`, registry in `index.ts` |
+| `src/components/ParamControls.tsx` | Builds an engine's controls from its `controls` list |
+| `src/components/motion/curves.ts` | `applyMotion(doc, motion, t)`: returns the design at a moment in the loop |
+| `src/components/motion/vectorMotion.ts` | Compares recorded frames and turns them into CSS or Lottie keyframes |
+| `src/poster/surface.ts` | Drawing interface with canvas, SVG and recorded-scene versions |
 | `src/poster/render.ts` | `renderPoster`, `renderToCanvas`, `renderToSvg` |
-| `src/poster/types.ts` | `PosterDoc`, `MotionHandoff`, `Effect`, settings types |
-| `src/lib/` | SVG import, tracing, geometry, noise, colour, hand-drawn engine |
+| `src/poster/sampler.ts` | Brand silhouette, repulsion and tone sampling |
+| `src/lib/` | Import, tracing, text outlines, geometry, noise, colour |
 
-A `PosterDoc` holds everything that defines a poster except the artwork. Effects never touch a canvas directly. They draw through the `Surface` interface, so the preview and all exports share the same code.
-
-## Next: Tab 2, Motion & Lottie
-
-### What the owner asked for
-
-- **Animations:** Float, Draw-on Stroke, Pulse, Jitter/Boiler and Staggered Scale
-- **Controls:** speed, amplitude and easing
-- **Playback:** Play/Pause and Loop, with a live preview and no heavy external runtime
-- **Exports:** animated SVG (CSS keyframes), Lottie JSON (basic vector path and transform schema), GIF and MP4
-- **Input:** the current SVG, and posters sent from Tab 1
-
-### What is already there to use
-
-`useStudio().handoff` is `null` or:
-
-```ts
-interface MotionHandoff {
-  doc: PosterDoc                // mode, params, text, brand, colors, aspect, grain, seed, palette
-  source: AssetSource           // the uploaded file itself
-  importOptions: ImportOptions
-  sentAt: number
-}
-```
-
-`MotionPlaceholder` in `src/studios/ComingNext.tsx` shows how to turn it back into a picture: `importAsset(handoff.source, handoff.importOptions)`, then render with `handoff.doc`. Without a handoff, `useStudio().asset` is the current sidebar artwork as vector shapes.
-
-### Suggested approach
-
-These are recommendations, not decisions the owner has made.
-
-1. **Record the poster as a list of marks.** Add a third `Surface` that stores each path, rectangle, circle, text and group. The preview, animated SVG and Lottie export can then all animate the same list.
-2. **Write each animation as a function of time** that returns a transform, opacity and stroke progress for a mark. Make loops end where they began.
-3. **Build in this order:** preview and playback, animated SVG, Lottie, then GIF and MP4.
-4. **For GIF and MP4,** render frames to a canvas and encode them locally. Look at a small bundled GIF encoder, and at WebCodecs with a bundled MP4 muxer. Check that H.264 encoding works in Chrome from `file://` before committing to it.
-
-### Things to plan for
-
-- **Grouping:** effects merge many marks into one path for speed (all dots of one colour, for example). Staggering individual dots or segments means splitting those paths or changing the effect.
-- **Draw-on Stroke:** `Paint` has no dash option yet. Filled shapes, including the bands in Field lines, have no stroke to draw on.
-- **Jitter/Boiler:** cycling through a few seeds suits Hand-drawn, but in most other modes a new seed changes the whole layout. Those need small offsets instead.
-- **Painterly grain:** it has no vectors, and a 3x still took about 8 seconds. Render it once and move the image; it cannot export as vector Lottie.
-- **Lottie limits:** film grain has no simple equivalent, and text needs either the font on the viewer's side or conversion to outlines, which the app cannot do yet.
-- **Fonts:** the handoff stores the font name, not the file. Redraw when `useFonts().version` changes, as `PosterCanvas` does.
-- **Saved handoffs:** poster settings gain missing defaults on load through `completePoster`, but a saved `handoff.doc` does not. Fill its defaults too if new settings are added.
-- **Storage limit:** when localStorage is full, the saved handoff is dropped first, then the artwork.
-
-### Questions for the owner
-
-- Should the Motion tab animate the sidebar artwork when no poster has been sent, or ask for a poster first?
-- What lengths, frame rates and sizes are needed for GIF and MP4?
-- Should text animate separately from the background?
-
-### Done when
-
-- all five animations preview smoothly, with working Play/Pause and Loop
-- the animated SVG plays in a browser, and the Lottie JSON plays in a standard Lottie player
-- GIF and MP4 files play outside the app
-- everything works offline from `dist/index.html`, and the build passes
-- Tab 1 still behaves as before
-
-## After that: Tab 3, 3D Studio
-
-Extrude the artwork with Three.js `SVGLoader` and `ExtrudeGeometry`. Controls: depth, bevel, rotation speed, lighting angle and colour, roughness, metalness and camera distance. Exports: PNG snapshot and WebM turntable loop.
+**To add an engine:** write one `Effect` file (defaults, controls, default motion, `render`), add its id to `MODE_IDS`, and register it in `effects/index.ts`. Mark a parameter `cyclic` when 0 and 1 look identical; motion can then run through it without a visible seam. Pass a `reach` to `define` for a mark that is stamped thousands of times: canvas then copies a small picture of it, because thousands of tiny outlines once made Chrome drop the canvas. Keep the number and order of marks steady while it animates, because vector exports match marks between frames.
 
 ## Testing so far, and known gaps
 
-Tab 1 was checked by driving the built app in Chrome with the network off. That covered all eight modes, 173 slider and switch checks, exports, reloads and the font features. No network requests or console errors were seen.
+Checked by driving the built app in Chrome with the network off: all engines and their variants, playback, drivers, every export format, presets, uploads, wordmark, fonts and small screens. No network requests were made. Those checks were temporary scripts; **there is no automated test suite in the project**.
 
-- **There is no automated test suite in the project.** Those checks were temporary scripts.
-- The project is on GitHub at `oneblackops/Procedural-studio`, branch `main`. The first full commit is the restore point from before Tab 2.
-- Not tested in Edge, Firefox or Safari.
-- Not tested with a photo of a real paper sketch. Uneven lighting is the likeliest problem.
-- SVG text stays live, so it can look different where the font is missing. Some design apps may ignore the grain filter or embedded fonts.
-- Large exports freeze the page while they render.
-- Lint reports four warnings and no errors.
+- Not tested in Edge, Firefox or Safari, or with a photo of a real paper sketch.
+- Lottie files were checked in lottie-web only, not in LottieFiles or After Effects.
+- **Painterly grain is slow:** about 95 seconds for a 4 s GIF at 720p. Its preview, and those of Mesh and Collage, drop sharpness or frames to keep up.
+- **Vector files can be large** (Collage: 14 MB SVG, 25 MB Lottie). Above 30 MB the app stops and suggests MP4 or GIF.
+- **Sharp turns:** a very thick ribbon on a tight turn can pinch on the inside.
+- Grain and vignette are left out of Lottie. Frosted glass becomes a plain translucent panel in vector files.
+- The recorded video fallback runs in real time. On a slow PC it can skip frames and lose up to about half a second.
+- SVG text stays live, so it can look different where the font is missing. Lottie text is outlined.
+
+## After that: Tab 3, 3D Studio
+
+Extrude the brand asset with Three.js `SVGLoader` and `ExtrudeGeometry`. Controls: depth, bevel, rotation speed, lighting angle and colour, roughness, metalness and camera distance. Exports: PNG snapshot and WebM turntable loop.
+
+The project is on GitHub at `oneblackops/Procedural-studio`, branch `main`.

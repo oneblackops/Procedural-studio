@@ -1,4 +1,4 @@
-import type { Asset, AssetSource, ImportOptions, Swatch, VectorSettings } from '../lib/types'
+import type { Asset, Swatch } from '../lib/types'
 import type { Blend, Surface } from './surface'
 
 export const ASPECTS = {
@@ -7,13 +7,37 @@ export const ASPECTS = {
   story: { label: '9:16', name: 'Story', w: 1080, h: 1920 },
   landscape: { label: '16:9', name: 'Landscape', w: 1920, h: 1080 },
 } as const
-export type AspectId = keyof typeof ASPECTS
+export type AspectId = keyof typeof ASPECTS | 'custom'
+
+export interface CanvasSettings {
+  aspect: AspectId
+  customW: number
+  customH: number
+  grain: number
+  vignette: number
+  /** Border width as a share of the shorter side. */
+  frame: number
+  frameId: string
+}
+
+export const MIN_SIDE = 200
+export const MAX_SIDE = 4000
+
+export function canvasSize(c: CanvasSettings): { w: number; h: number } {
+  return c.aspect === 'custom' ? { w: c.customW, h: c.customH } : ASPECTS[c.aspect]
+}
+
+export const MODE_IDS = [
+  'hand', 'grid', 'particles', 'field', 'halftone', 'woven', 'mosaic', 'painterly', 'ascii', 'mesh', 'type', 'sorting',
+  'sunburst', 'ribbons', 'bubbles', 'wireframe', 'optical',
+] as const
+export type ModeId = (typeof MODE_IDS)[number]
 
 export type FontId = 'serif' | 'sans' | 'mono'
 export type Align = 'left' | 'center' | 'right'
 
-export interface TextSettings {
-  show: boolean
+/** Words and typeface: shared by every engine. */
+export interface CopySettings {
   headline: string
   sub: string
   /** One tag per line. */
@@ -23,15 +47,35 @@ export interface TextSettings {
   /** 0 picks a sensible weight for the font. */
   weight: number
   italic: boolean
+}
+
+/** How the words sit on the canvas: kept per engine. */
+export interface LayoutSettings {
+  /** 'none' hides the words, the brand mark and every label, leaving only the artwork. */
+  style: 'none' | 'free' | 'panel' | 'card' | 'glass' | 'banner'
+  /** How lines sit inside the block. */
   align: Align
+  /** Where the block sits on the page, then a nudge as a share of the page. */
+  across: Align
   position: 'top' | 'middle' | 'bottom'
+  x: number
+  y: number
+  /** Widest the block may be, relative to its natural limit. */
+  width: number
   size: number
-  /** Solid panel behind free-standing text. */
-  panel: boolean
+  /** Card corner radius, as a share of the shorter side. */
+  corner: number
+  /** Short rules above and below the subheadline. */
+  rule: boolean
+}
+
+export type TextSettings = CopySettings & LayoutSettings & {
+  /** Set while a banner's height is animated, so the engine keeps the whole page throughout. */
+  float?: boolean
 }
 
 export interface BrandSettings {
-  placement: 'none' | 'hero' | 'tile' | 'scatter' | 'stamp'
+  drive: 'none' | 'hero' | 'mask' | 'tile' | 'repel' | 'scatter' | 'stamp'
   scale: number
   opacity: number
   rotate: number
@@ -40,64 +84,30 @@ export interface BrandSettings {
   blend: Blend
   color: 'original' | 'palette' | 'single'
   tintId: string
+  /** Repulsion only: clear distance, and whether the brand itself is drawn. */
+  clearance: number
+  showBrand: boolean
 }
 
 export interface ColorSettings {
+  /** 'auto', 'none' for transparent, or a swatch id. */
   groundId: string
   accentId: string
 }
 
-export interface Params {
-  hand: VectorSettings
-  perspective: {
-    vanishX: number; vanishY: number; depth: number; spacing: number; rays: number; lineOpacity: number
-    sparkles: number; sparkleSize: number; showTags: boolean; tagSize: number; banner: number; frame: number
-  }
-  particles: {
-    waves: number; rows: number; density: number; amplitude: number; frequency: number; spread: number
-    dotSize: number; jitter: number; colorShare: number; boxes: number; nodes: boolean
-  }
-  dipole: {
-    lines: number; growth: number; hole: number; segment: number; gap: number; thickness: number
-    highlight: number; multicolor: boolean; outline: boolean; outlineOpacity: number; rotate: number
-  }
-  halftone: {
-    style: 'circles' | 'stripes'
-    source: 'texture' | 'brand'; screen: 'dots' | 'bayer'
-    rows: number; cols: number; gap: number; jitter: number; halves: number; scramble: number
-    pitch: number; contrast: number; textureScale: number; invert: boolean; multicolor: boolean
-    stripes: number; amplitude: number; wavelength: number; thickness: number; fray: number; bristles: number
-    colors: number; gutter: number; gutterX: number; corner: number
-  }
-  woven: {
-    columns: number; band: number; coloring: 'bands' | 'segments'; crossing: 'multiply' | 'mix' | 'weave'
-    cutout: boolean; cutCols: number; cutRows: number
-  }
-  mosaic: {
-    formation: 'emblem' | 'bars' | 'scatter'; tile: number; density: number; inset: number; corner: number
-    glow: boolean; outline: boolean; grid: number; connectors: boolean
-  }
-  painterly: {
-    bands: number; flow: number; fray: number; grass: number; patches: number; splatter: number; scale: number
-    colors: number; corner: number; divider: boolean
-  }
-}
-export type ModeId = keyof Params
+export type ParamValue = number | boolean | string | number[]
+export type Params = Record<string, ParamValue>
 
-/** Everything that determines a poster, apart from the uploaded artwork. */
-export type PosterDoc = {
-  [M in ModeId]: {
-    mode: M; params: Params[M]; text: TextSettings; brand: BrandSettings; colors: ColorSettings
-    aspect: AspectId; grain: number; seed: number; palette: Swatch[]
-  }
-}[ModeId]
-
-/** A self-contained snapshot for the Motion studio. */
-export interface MotionHandoff {
-  doc: PosterDoc
-  source: AssetSource
-  importOptions: ImportOptions
-  sentAt: number
+/** Everything that determines a poster, apart from the brand artwork. */
+export interface PosterDoc {
+  mode: ModeId
+  params: Params
+  text: TextSettings
+  brand: BrandSettings
+  colors: ColorSettings
+  canvas: CanvasSettings
+  seed: number
+  palette: Swatch[]
 }
 
 export interface Pal {
@@ -113,8 +123,22 @@ export interface Pal {
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
+export interface ToneOptions {
+  source: string
+  contrast: number
+  invert: boolean
+  /** Feature size for procedural sources, picture size for the brand. */
+  scale: number
+  angle: number
+  phase: number
+}
+
+/** 0 leaves the ground bare, 1 is solid ink. */
+export type Tone = (x: number, y: number) => number
+
 export interface RenderEnv {
   s: Surface
+  /** Size of the area the engine fills, after any frame or banner. */
   W: number
   H: number
   /** Shorter side, the unit for sizes that should match across formats. */
@@ -124,39 +148,101 @@ export interface RenderEnv {
   palette: Swatch[]
   asset: Asset | null
   text: TextSettings
+  /** Text style is Hidden: engines leave out their labels and numbers too. */
+  hidden: boolean
   brand: BrandSettings
-  /** Where free-standing text will sit, so effects can leave room for it. */
+  /** Where the text block will sit, so engines can leave room for it. */
   textRect: Rect | null
-  /** Size of the brand stamp, or 0 when the brand is not placed as a stamp. */
+  /** Size of the brand stamp, or 0 when the brand is not a stamp. */
   stampSize: number
   /** Draws the stamp centred on a point; `on` is the colour behind it. */
   stamp(cx: number, cy: number, on: string, size?: number): void
+  /** The brand should replace the engine's own dots, tiles or nodes. */
+  tiling: boolean
+  /** Draws the brand as a small mark in an engine colour. */
+  glyph(x: number, y: number, size: number, color: string, turn?: number): void
+  repelling: boolean
+  /** Moves a point out of the brand's way. Leaves it alone unless repelling. */
+  push(x: number, y: number): [number, number]
+  /** True where a line would run underneath the brand, and should stop. */
+  blocked(x: number, y: number): boolean
+  /** Signed distance to the brand's outline in page units, negative inside. Null without a brand. */
+  brandDistance: ((x: number, y: number) => number) | null
+  tone(options: Partial<ToneOptions> & { source: string }): Tone
+  /** Colour of the brand picture at a point, for engines that sample it. */
+  brandColor(x: number, y: number, scale: number): string | null
 }
 
-type SliderKeys<P> = { [K in keyof P]: P[K] extends number ? K : never }[keyof P]
-type ToggleKeys<P> = { [K in keyof P]: P[K] extends boolean ? K : never }[keyof P]
-type ChoiceKeys<P> = { [K in keyof P]: P[K] extends number | boolean ? never : K }[keyof P]
+type KeysOf<P, V> = { [K in keyof P]: P[K] extends V ? K : never }[keyof P] & string
 
-export type Control<P> = { label: string; when?: (p: P) => boolean } & (
-  | { type: 'slider'; key: SliderKeys<P>; min: number; max: number; step?: number; unit?: string }
-  | { type: 'toggle'; key: ToggleKeys<P> }
-  | { type: 'choice'; key: ChoiceKeys<P>; options: { value: string; label: string }[]; columns?: number }
+interface Base { label: string; when?: (p: never) => boolean }
+export type Control = Base & (
+  | {
+    type: 'slider'; key: string; min: number; max: number; step?: number; unit?: string
+    /** 0 and 1 look identical, so motion can run through it forever. */
+    cyclic?: boolean
+  }
+  | { type: 'toggle'; key: string }
+  | { type: 'choice'; key: string; options: { value: string; label: string }[]; columns?: number }
+  | { type: 'text'; key: string }
+  | { type: 'swatch'; key: string }
+  | { type: 'heading' }
 )
 
-export interface Effect<M extends ModeId = ModeId> {
-  id: M
+/** Typed builders, so a control can only name a parameter that exists. */
+export function ui<P>() {
+  type When = (p: P) => boolean
+  return {
+    slider: (key: KeysOf<P, number>, label: string, min: number, max: number, step = 1, when?: When, unit?: string): Control =>
+      ({ type: 'slider', key, label, min, max, step, when, unit }),
+    cycle: (key: KeysOf<P, number>, label: string, when?: When): Control =>
+      ({ type: 'slider', key, label, min: 0, max: 1, step: 0.01, cyclic: true, when }),
+    toggle: (key: KeysOf<P, boolean>, label: string, when?: When): Control => ({ type: 'toggle', key, label, when }),
+    choice: (key: KeysOf<P, string>, label: string, options: Record<string, string>, columns?: number, when?: When): Control =>
+      ({ type: 'choice', key, label, columns, when, options: Object.entries(options).map(([value, name]) => ({ value, label: name })) }),
+    text: (key: KeysOf<P, string>, label: string, when?: When): Control => ({ type: 'text', key, label, when }),
+    swatch: (key: KeysOf<P, string>, label: string, when?: When): Control => ({ type: 'swatch', key, label, when }),
+    heading: (label: string, when?: When): Control => ({ type: 'heading', label, when }),
+  }
+}
+
+export type CurveId = 'sine' | 'spring' | 'step' | 'ease' | 'linear'
+
+/** One driver: a curve assigned to a parameter. */
+export interface Track {
+  id: string
+  /** 'p:key' for an engine parameter, 'brand.scale' and similar, or 'seed'. */
+  target: string
+  curve: CurveId
+  /** Share of the parameter's range to travel. Negative reverses. */
+  amount: number
+  /** Whole cycles per loop, or steps per loop for the step curve. */
+  rate: number
+}
+
+export interface Effect<P = Params> {
   label: string
   /** SVG export is offered only when every mark is a vector. */
   vector: boolean
-  defaults: Params[M]
-  text: Partial<TextSettings>
-  brand?: Partial<BrandSettings>
-  /** What the text settings drive in this mode. */
-  textStyle: 'free' | 'card' | 'banner' | 'cutout'
+  /** Per-pixel engines need a cheaper preview. */
+  slow?: boolean
+  /** Set false when the marks have no Lottie equivalent. */
+  lottie?: boolean
+  defaults: P
+  layout: Partial<LayoutSettings>
   usesTags?: boolean
-  controls: Control<Params[M]>[]
-  ground(params: Params[M]): 'dark' | 'light' | 'accent'
-  render(env: RenderEnv, params: Params[M]): void
-  /** Cards and labels, drawn above the brand artwork. */
-  overlay?(env: RenderEnv, params: Params[M]): void
+  /** Draws its own marks with the brand when the brand is the tile. */
+  tiles?: boolean
+  /** Bends around the brand; other engines leave clear space instead. */
+  repels?: boolean
+  /** True when the engine is already showing the brand itself. */
+  showsBrand?: (p: P) => boolean
+  /** True when the engine sets the words itself, so no text block is placed on top. */
+  holdsText?(env: Pick<RenderEnv, 'asset' | 'brand' | 'text'>, p: P): boolean
+  controls: Control[]
+  motion: Omit<Track, 'id'>[]
+  ground(p: P): 'dark' | 'light' | 'accent'
+  render(env: RenderEnv, p: P): void
+  /** Labels and frames, drawn above the brand. */
+  overlay?(env: RenderEnv, p: P): void
 }

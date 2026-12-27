@@ -37,6 +37,7 @@ export interface Asset {
 export type AssetSource =
   | { kind: 'svg'; name: string; text: string; sample?: boolean }
   | { kind: 'raster'; name: string; dataUrl: string }
+  | { kind: 'text'; name: string; text: string; font: string; weight: number; italic: boolean }
 
 export interface ImportOptions {
   removeBackground: boolean
@@ -64,6 +65,8 @@ export interface VectorSettings {
   bowing: number
   wobble: number
   wobbleScale: number
+  /** 0 to 1, moves the wobble through one seamless loop. */
+  wobblePhase: number
   outline: boolean
   strokeWidth: number
   doubleStroke: boolean
@@ -74,10 +77,9 @@ export interface VectorSettings {
   backing: boolean
   backingTint: number
   colorMode: 'palette' | 'shuffle' | 'original'
-  outlineId: string
-  paperId: string
-  /** Hides the paper but keeps its swatch reserved, so fills do not shift. */
-  transparent: boolean
+  outlineColor: string
+  /** Reserved even when the paper is hidden, so fills do not shift. */
+  paper: string
   layout: LayoutMode
   zoom: number
   spacing: number

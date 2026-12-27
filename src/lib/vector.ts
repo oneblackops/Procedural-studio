@@ -17,7 +17,6 @@ export interface ArtPath {
 /** Structured result, so the preview, the exporters and the other studios share one source. */
 export interface Artwork {
   view: { x: number; y: number; w: number; h: number }
-  background: string | null
   motifs: ArtPath[][]
   placements: { matrix: Matrix; motif: number }[]
   /** True when copies had to share one drawing to keep things responsive. */
@@ -49,10 +48,15 @@ const curveLength = (from: Pt, p: [number, number, number, number, number, numbe
 function deform(segs: Seg[], s: VectorSettings, seed: number, rng: () => number): Seg[] {
   if (s.wobble === 0 && s.bowing === 0) return segs
   const f = 1 / s.wobbleScale
+  const turn = s.wobblePhase * Math.PI * 2
+  const [ox, oy] = [(Math.cos(turn) - 1) * 0.5, Math.sin(turn) * 0.5]
   const push = (x: number, y: number): Pt =>
     s.wobble === 0
       ? [x, y]
-      : [x + noise2(x * f, y * f, seed) * s.wobble, y + noise2(x * f + 57.3, y * f - 31.7, seed) * s.wobble]
+      : [
+          x + noise2(x * f + ox, y * f + oy, seed) * s.wobble,
+          y + noise2(x * f + 57.3 + oy, y * f - 31.7 + ox, seed) * s.wobble,
+        ]
   const step = Math.max(30, s.wobbleScale / 3)
   const out: Seg[] = []
   let cur: Pt = [0, 0]
@@ -102,13 +106,12 @@ function deform(segs: Seg[], s: VectorSettings, seed: number, rng: () => number)
 
 interface Colors {
   outline: string
-  paper: string | null
+  paper: string
   fillFor: (shape: Shape) => string
 }
 
 function resolveColors(asset: Asset, palette: Swatch[], seed: number, s: VectorSettings): Colors {
-  const outline = (palette.find((c) => c.id === s.outlineId) ?? palette[0]).color
-  const paper = palette.find((c) => c.id === s.paperId)?.color ?? null
+  const { outlineColor: outline, paper } = s
   const rest = palette.filter((c) => c.color !== outline && c.color !== paper).map((c) => c.color)
   const fills = rest.length ? rest : [outline]
   if (s.colorMode === 'shuffle') {
@@ -195,7 +198,7 @@ function drawMotif(asset: Asset, s: VectorSettings, seed: number, copy: number, 
     if (isInk) stroke = inkColor
     else if (s.colorMode === 'original' && shape.stroke) stroke = shape.stroke
 
-    if (filled && !isInk && s.backing && colors.paper && s.fillStyle !== 'solid') {
+    if (filled && !isInk && s.backing && s.fillStyle !== 'solid') {
       paths.push({ d, fill: mixHex(colors.paper, color, s.backingTint), stroke: 'none', strokeWidth: 0 })
     }
     const dotted = filled && !isInk && s.fillStyle === 'dots'
@@ -301,7 +304,6 @@ export function buildArtwork(asset: Asset, palette: Swatch[], seed: number, s: V
   const y = Math.floor(view.y0 - pad)
   return {
     view: { x, y, w: Math.ceil(view.x1 + pad) - x, h: Math.ceil(view.y1 + pad) - y },
-    background: s.transparent ? null : colors.paper,
     motifs: (redraw ? matrices : [0]).map((_, i) => drawMotif(asset, s, seed, i, colors)),
     placements: matrices.map((matrix, i) => ({ matrix, motif: redraw ? i : 0 })),
     sharedCopies: wantsRedraw && !redraw,

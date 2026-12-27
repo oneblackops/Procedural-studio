@@ -1,7 +1,7 @@
 import { ChevronDown, Monitor, Upload, X } from 'lucide-react'
 import { useId, useMemo, useRef, useState } from 'react'
 import { customFont, familyOf, FONTS, isBuiltIn } from '../poster/text'
-import type { FontId, TextSettings } from '../poster/types'
+import type { CopySettings, FontId } from '../poster/types'
 import {
   addFontFiles, canListInstalled, cssName, isFontAvailable, removeUploadedFamily, scanInstalledFonts, uploadedFamilies, useFonts,
   type FontFamily,
@@ -13,7 +13,9 @@ const WEIGHT_NAMES: Record<number, string> = {
   800: 'Extra bold', 900: 'Black',
 }
 
-export function FontPicker({ text, onChange }: { text: TextSettings; onChange: (patch: Partial<TextSettings>) => void }) {
+type FontChoice = Pick<CopySettings, 'font' | 'weight' | 'italic'>
+
+export function FontPicker({ text, onChange }: { text: FontChoice; onChange: (patch: Partial<FontChoice>) => void }) {
   const fonts = useFonts()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')

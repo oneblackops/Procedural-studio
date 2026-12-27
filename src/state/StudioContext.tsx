@@ -1,101 +1,37 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import sampleSvg from '../assets/sample.svg?raw'
-import { defaultBrand, defaultText, EFFECTS, MODE_IDS } from '../components/effects'
+import { EFFECTS } from '../components/effects'
+import { defaultTracks, type MotionSettings } from '../components/motion/curves'
 import { importAsset } from '../lib/importAsset'
-import { toSwatches, PRESETS } from '../lib/palettes'
 import { readRaster } from '../lib/trace'
-import type { Asset, AssetSource, ImportOptions, Swatch } from '../lib/types'
-import {
-  ASPECTS, type AspectId, type BrandSettings, type ColorSettings, type ModeId, type MotionHandoff, type Params,
-  type PosterDoc, type TextSettings,
+import type { Asset, AssetSource, ImportOptions } from '../lib/types'
+import type {
+  BrandSettings, CanvasSettings, ColorSettings, CopySettings, LayoutSettings, ModeId, Params, PosterDoc, Track,
 } from '../poster/types'
+import {
+  AUTO_COLORS, completeSystem, DEFAULT_IMPORT, defaultLayout, migrateV2, readPreset, SAMPLE, type BrandSystem,
+} from '../utils/presetIO'
+import { useFonts } from './fontStore'
 
-const STORAGE_KEY = 'procedural-studio/v2'
-const OLD_STORAGE_KEY = 'procedural-studio/v1'
+const STORAGE_KEY = 'procedural-studio/v3'
+const OLD_KEY = 'procedural-studio/v2'
 
-export const SAMPLE: AssetSource = { kind: 'svg', name: 'Sample plant', text: sampleSvg, sample: true }
-
-export const DEFAULT_IMPORT: ImportOptions = {
-  removeBackground: true,
-  traceMode: 'ink',
-  inkBias: 0,
-  invert: false,
-  fillEnclosed: true,
-  colors: 6,
-  smoothing: 0.3,
-  speckle: 20,
-}
-
-/** Settings for all eight modes, so switching back and forth loses nothing. */
-export interface PosterState {
-  mode: ModeId
-  aspect: AspectId
-  grain: number
-  params: Params
-  text: Record<ModeId, TextSettings>
-  brand: Record<ModeId, BrandSettings>
-  colors: Record<ModeId, ColorSettings>
-}
-
-const forEachMode = <T,>(make: (mode: ModeId) => T) =>
-  Object.fromEntries(MODE_IDS.map((mode) => [mode, make(mode)])) as Record<ModeId, T>
-
-const AUTO_COLORS: ColorSettings = { groundId: 'auto', accentId: 'auto' }
-
-/** Fills anything missing from saved settings, so older saves keep working. */
-function completePoster(saved: Partial<PosterState> = {}): PosterState {
-  return {
-    mode: saved.mode && saved.mode in EFFECTS ? saved.mode : 'hand',
-    aspect: saved.aspect && saved.aspect in ASPECTS ? saved.aspect : 'poster',
-    grain: saved.grain ?? 0.15,
-    params: forEachMode((m) => ({ ...EFFECTS[m].defaults, ...saved.params?.[m] })) as unknown as Params,
-    text: forEachMode((m) => ({ ...defaultText(m), ...saved.text?.[m] })),
-    brand: forEachMode((m) => ({ ...defaultBrand(m), ...saved.brand?.[m] })),
-    colors: forEachMode((m) => ({ ...AUTO_COLORS, ...saved.colors?.[m] })),
-  }
-}
-
-interface Saved {
-  source: AssetSource
-  importOptions: ImportOptions
-  palette: Swatch[]
-  seed: number
-  poster: PosterState
-  handoff: MotionHandoff | null
-}
-
-function loadSaved(): Saved {
-  const fallback: Saved = {
-    source: SAMPLE,
-    importOptions: DEFAULT_IMPORT,
-    palette: toSwatches(PRESETS[0].colors),
-    seed: 1234,
-    poster: completePoster(),
-    handoff: null,
-  }
+function loadSaved(): BrandSystem {
   try {
-    const old = localStorage.getItem(OLD_STORAGE_KEY)
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? old ?? '{}') as Partial<Saved> & { vector?: Params['hand'] }
-    if (saved.vector && !saved.poster) saved.poster = { params: { hand: saved.vector } } as PosterState
-    return {
-      source: saved.source && !(saved.source.kind === 'svg' && saved.source.sample) ? saved.source : SAMPLE,
-      importOptions: { ...DEFAULT_IMPORT, ...saved.importOptions },
-      palette: saved.palette?.length ? saved.palette : fallback.palette,
-      seed: saved.seed ?? fallback.seed,
-      poster: completePoster(saved.poster),
-      handoff: saved.handoff ?? null,
-    }
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (saved) return completeSystem(JSON.parse(saved))
+    const old = localStorage.getItem(OLD_KEY)
+    if (old) return migrateV2(JSON.parse(old))
   } catch {
-    return fallback
+    // Damaged or blocked storage: start fresh.
   }
+  return completeSystem({})
 }
 
-/** Uploads can exceed what the browser will store, so fall back to saving less. */
-function save(state: Saved) {
-  for (const attempt of [state, { ...state, handoff: null }, { ...state, handoff: null, source: undefined }]) {
+/** Uploads can exceed what the browser will store, so fall back to saving without them. */
+function save(state: BrandSystem) {
+  for (const attempt of [state, { ...state, source: undefined }]) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(attempt))
-      localStorage.removeItem(OLD_STORAGE_KEY)
       return
     } catch {
       // Full or blocked; try the smaller version.
@@ -110,17 +46,20 @@ function useStudioState() {
   const [palette, setPalette] = useState(initial.palette)
   const [seed, setSeed] = useState(initial.seed)
   const [poster, setPoster] = useState(initial.poster)
-  const [handoff, setHandoff] = useState(initial.handoff)
+  const [motion, setMotion] = useState(initial.motion)
   const [asset, setAsset] = useState<Asset | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(true)
   const lastSource = useRef<AssetSource | null>(null)
+  // A wordmark has to be redrawn once its font has loaded.
+  const { version } = useFonts()
+  const fontVersion = source.kind === 'text' ? version : 0
 
   useEffect(() => {
     let stale = false
     setBusy(true)
-    // A new file loads at once; dragging a trace slider waits for a short pause.
-    const isNewSource = lastSource.current !== source
+    // A new file loads at once; typing or dragging a trace slider waits for a short pause.
+    const isNewSource = lastSource.current?.kind !== source.kind || (source.kind !== 'text' && lastSource.current !== source)
     const timer = setTimeout(async () => {
       try {
         const next = await importAsset(source, importOptions)
@@ -134,20 +73,37 @@ function useStudioState() {
         setError(e instanceof Error ? e.message : 'This file could not be imported.')
       }
       setBusy(false)
-    }, isNewSource ? 30 : 120)
+    }, isNewSource ? 30 : 160)
     return () => {
       stale = true
       clearTimeout(timer)
     }
-  }, [source, importOptions])
+  }, [source, importOptions, fontVersion])
+
+  const system = useMemo<BrandSystem>(
+    () => ({ source, importOptions, palette, seed, poster, motion }), [source, importOptions, palette, seed, poster, motion])
 
   useEffect(() => {
-    const timer = setTimeout(() => save({ source, importOptions, palette, seed, poster, handoff }), 400)
+    const timer = setTimeout(() => save(system), 400)
     return () => clearTimeout(timer)
-  }, [source, importOptions, palette, seed, poster, handoff])
+  }, [system])
+
+  const loadSystem = useCallback((next: BrandSystem) => {
+    setSource(next.source)
+    setImportOptions(next.importOptions)
+    setPalette(next.palette)
+    setSeed(next.seed)
+    setPoster(next.poster)
+    setMotion(next.motion)
+  }, [])
 
   const loadFile = useCallback(async (file: File) => {
     try {
+      if (/\.json$/i.test(file.name)) {
+        loadSystem(readPreset(await file.text()))
+        setError(null)
+        return
+      }
       let next: AssetSource
       if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
         next = { kind: 'svg', name: file.name, text: await file.text() }
@@ -157,54 +113,56 @@ function useStudioState() {
         next = { kind: 'raster', name: file.name, dataUrl }
         setImportOptions((o) => ({ ...o, traceMode }))
       } else {
-        throw new Error(`"${file.name}" is not supported. Use an SVG, PNG or JPG file.`)
+        throw new Error(`"${file.name}" is not supported. Use an SVG, PNG or JPG file, or a preset JSON.`)
       }
       setError(null)
       setSource(next)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'This file could not be opened.')
     }
+  }, [loadSystem])
+
+  const actions = useMemo(() => {
+    /** Settings that belong to the open engine only. */
+    const own = <K extends 'params' | 'layout' | 'colors'>(group: K, patch: object) =>
+      setPoster((p) => ({ ...p, [group]: { ...p[group], [p.mode]: { ...p[group][p.mode], ...patch } } }))
+    return {
+      patchImport: (patch: Partial<ImportOptions>) => setImportOptions((o) => ({ ...o, ...patch })),
+      setMode: (mode: ModeId) => setPoster((p) => ({ ...p, mode })),
+      patchCanvas: (patch: Partial<CanvasSettings>) => setPoster((p) => ({ ...p, canvas: { ...p.canvas, ...patch } })),
+      patchCopy: (patch: Partial<CopySettings>) => setPoster((p) => ({ ...p, copy: { ...p.copy, ...patch } })),
+      patchBrand: (patch: Partial<BrandSettings>) => setPoster((p) => ({ ...p, brand: { ...p.brand, ...patch } })),
+      patchParams: (patch: Params) => own('params', patch),
+      patchLayout: (patch: Partial<LayoutSettings>) => own('layout', patch),
+      patchColors: (patch: Partial<ColorSettings>) => own('colors', patch),
+      resetEngine: () => setPoster((p) => ({
+        ...p,
+        params: { ...p.params, [p.mode]: EFFECTS[p.mode].defaults },
+        layout: { ...p.layout, [p.mode]: defaultLayout(p.mode) },
+        colors: { ...p.colors, [p.mode]: AUTO_COLORS },
+      })),
+      patchMotion: (patch: Partial<MotionSettings>) => setMotion((m) => ({ ...m, ...patch })),
+      setTracks: (mode: ModeId, change: (tracks: Track[]) => Track[]) =>
+        setMotion((m) => ({ ...m, tracks: { ...m.tracks, [mode]: change(m.tracks[mode]) } })),
+      resetTracks: (mode: ModeId) => setMotion((m) => ({ ...m, tracks: { ...m.tracks, [mode]: defaultTracks(mode) } })),
+      loadSample: () => {
+        setError(null)
+        setSource(SAMPLE)
+      },
+    }
   }, [])
 
-  const patchImport = useCallback(
-    (patch: Partial<ImportOptions>) => setImportOptions((o) => ({ ...o, ...patch })), [])
-  const setMode = useCallback((mode: ModeId) => setPoster((p) => ({ ...p, mode })), [])
-  const setAspect = useCallback((aspect: AspectId) => setPoster((p) => ({ ...p, aspect })), [])
-  const setGrain = useCallback((grain: number) => setPoster((p) => ({ ...p, grain })), [])
-  // These act on the open mode; every mode keeps its own settings.
-  const patchParams = useCallback(
-    (patch: object) => setPoster((p) => ({ ...p, params: { ...p.params, [p.mode]: { ...p.params[p.mode], ...patch } } })), [])
-  const patchText = useCallback(
-    (patch: Partial<TextSettings>) => setPoster((p) => ({ ...p, text: { ...p.text, [p.mode]: { ...p.text[p.mode], ...patch } } })), [])
-  const patchBrand = useCallback(
-    (patch: Partial<BrandSettings>) => setPoster((p) => ({ ...p, brand: { ...p.brand, [p.mode]: { ...p.brand[p.mode], ...patch } } })), [])
-  const patchColors = useCallback(
-    (patch: Partial<ColorSettings>) => setPoster((p) => ({ ...p, colors: { ...p.colors, [p.mode]: { ...p.colors[p.mode], ...patch } } })), [])
-
-  const doc = useMemo(
-    () => ({
-      mode: poster.mode, params: poster.params[poster.mode], text: poster.text[poster.mode], brand: poster.brand[poster.mode],
-      colors: poster.colors[poster.mode], aspect: poster.aspect, grain: poster.grain, seed, palette,
-    }) as PosterDoc,
-    [poster, seed, palette],
-  )
-  const sendToMotion = useCallback(
-    () => setHandoff({ doc, source, importOptions, sentAt: Date.now() }), [doc, source, importOptions])
-  const loadSample = useCallback(() => {
-    setError(null)
-    setSource(SAMPLE)
-  }, [])
+  const doc = useMemo<PosterDoc>(() => {
+    const { mode, params, copy, layout, brand, colors, canvas } = poster
+    return { mode, params: params[mode], text: { ...copy, ...layout[mode] }, brand, colors: colors[mode], canvas, seed, palette }
+  }, [poster, seed, palette])
 
   return useMemo(
     () => ({
-      source, asset, error, busy, importOptions, palette, seed, poster, doc, handoff,
-      loadFile, loadSample, patchImport, setPalette, setSeed,
-      setMode, setAspect, setGrain, patchParams, patchText, patchBrand, patchColors, sendToMotion,
+      system, source, asset, error, busy, importOptions, palette, seed, poster, motion, doc,
+      loadFile, setSource, setPalette, setSeed, ...actions,
     }),
-    [
-      source, asset, error, busy, importOptions, palette, seed, poster, doc, handoff, loadFile, loadSample, patchImport,
-      setMode, setAspect, setGrain, patchParams, patchText, patchBrand, patchColors, sendToMotion,
-    ],
+    [system, source, asset, error, busy, importOptions, palette, seed, poster, motion, doc, loadFile, actions],
   )
 }
 

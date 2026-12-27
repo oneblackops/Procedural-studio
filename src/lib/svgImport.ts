@@ -131,6 +131,17 @@ const covers = (b: Bounds, box: Bounds) => {
   return b.x0 <= box.x0 + tx && b.y0 <= box.y0 + ty && b.x1 >= box.x1 - tx && b.y1 >= box.y1 - ty
 }
 
+/** A triangle or diamond can touch every edge of the page too, but only a rectangle fills it. */
+function fillsItsBox(segs: Seg[]) {
+  const pts = segs.filter((s) => s.p.length >= 2).map((s) => s.p.slice(-2))
+  const area = pts.reduce((sum, [x, y], i) => {
+    const [a, b] = pts[(i + 1) % pts.length]
+    return sum + (x * b - a * y) / 2
+  }, 0)
+  const b = segsBounds(segs)
+  return Math.abs(area) > (b.x1 - b.x0) * (b.y1 - b.y0) * 0.96
+}
+
 export function importSvg(text: string, removeBackground: boolean): { shapes: Shape[]; notes: string[] } {
   const source = /<svg[^>]*\sxmlns\s*=/.test(text) ? text : text.replace(/<svg/, `<svg xmlns="${SVG_NS}"`)
   const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
@@ -169,6 +180,7 @@ export function importSvg(text: string, removeBackground: boolean): { shapes: Sh
     const shapes: Shape[] = []
     const keys = new Map<string, number>()
     let unreadable = 0
+    let backdrop: Shape | null = null
 
     for (const el of root.querySelectorAll<SVGGeometryElement>(GEOMETRY)) {
       if (el.closest(NOT_RENDERED) || isHidden(el, root)) continue
@@ -194,12 +206,17 @@ export function importSvg(text: string, removeBackground: boolean): { shapes: Sh
       if (!fill && !stroke) continue
       const isBackdrop =
         removeBackground && shapes.length === 0 && fill && segs.length <= 5 &&
-        segs.every((s) => s.k !== 'C') && covers(segsBounds(segs), page)
-      if (isBackdrop) continue
+        segs.every((s) => s.k !== 'C') && covers(segsBounds(segs), page) && fillsItsBox(segs)
       const paint = fill ?? stroke!
+      if (isBackdrop) {
+        backdrop = { segs, fill, stroke, strokeWidth: parseFloat(style.strokeWidth) * zoom, colorKey: 0, role: 'shape' }
+        continue
+      }
       if (!keys.has(paint)) keys.set(paint, keys.size)
       shapes.push({ segs, fill, stroke, strokeWidth: parseFloat(style.strokeWidth) * zoom, colorKey: keys.get(paint)!, role: 'shape' })
     }
+    // With nothing in front of it, the rectangle is the artwork.
+    if (!shapes.length && backdrop) shapes.push(backdrop)
     if (unreadable) notes.push(`${unreadable} damaged ${unreadable === 1 ? 'path was' : 'paths were'} skipped.`)
     return { shapes, notes }
   } finally {

@@ -10,8 +10,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "gifenc": "^1.0.3",
     "imagetracerjs": "^1.2.6",
     "lucide-react": "^1.96.0",
+    "mp4-muxer": "^5.2.2",
     "path-data-parser": "^0.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

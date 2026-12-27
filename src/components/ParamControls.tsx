@@ -1,55 +1,149 @@
-import type { Control, Effect, ModeId } from '../poster/types'
+import type { Align, Control, LayoutSettings, ParamValue } from '../poster/types'
 import { useStudio } from '../state/StudioContext'
-import { Choice, Section, Slider, Toggle } from './controls'
-import { defaultBrand, defaultText, EFFECTS } from './effects'
-import { HandDrawnControls } from './effects/HandDrawnControls'
+import { Choice, LinkButton, PlacementPad, Section, Slider, SwatchPicker, TextField, Toggle } from './controls'
+import { EFFECTS } from './effects'
+import { FontPicker } from './FontPicker'
 
-/** Builds a mode's controls from its description. */
-export function ParamControls() {
-  const { poster, patchParams, patchText, patchBrand, patchColors } = useStudio()
-  if (poster.mode === 'hand') return <HandDrawnControls />
+/** Builds an engine's controls from its description. */
+function EnginePanel() {
+  const { poster, doc, palette, patchParams, resetEngine } = useStudio()
+  const { label, controls, defaults } = EFFECTS[poster.mode]
+  const { params } = doc
+  // Engines with points that can be dragged on the canvas.
+  const points = poster.mode === 'mesh' ? 'points' : poster.mode === 'grid' && params.tags && params.tagMode === 'edge' ? 'tagPoints' : null
+  const muted = doc.text.style === 'none' && EFFECTS[poster.mode].usesTags && params.tags
 
-  const effect = EFFECTS[poster.mode] as Effect<ModeId>
-  const params = poster.params[poster.mode] as unknown as Record<string, number | boolean | string>
-  const defaults = effect.defaults as unknown as typeof params
-  const reset = () => {
-    patchParams(effect.defaults)
-    patchText(defaultText(poster.mode))
-    patchBrand(defaultBrand(poster.mode))
-    patchColors({ groundId: 'auto', accentId: 'auto' })
+  const render = (c: Control, index: number) => {
+    if (c.when && !c.when(params as never)) return null
+    if (c.type === 'heading') return <h3 key={index} className="mt-2 border-t border-line pt-3 text-xs font-semibold">{c.label}</h3>
+    const set = (next: ParamValue) => patchParams({ [c.key]: next })
+    const value = params[c.key]
+    if (c.type === 'toggle') return <Toggle key={c.key} label={c.label} checked={value as boolean} onChange={set} />
+    if (c.type === 'text') return <TextField key={c.key} label={c.label} rows={1} value={value as string} onChange={(v) => set(v.replace(/\n/g, ''))} />
+    if (c.type === 'swatch') return <SwatchPicker key={c.key} label={c.label} palette={palette} value={value as string} allowAuto onChange={set} />
+    if (c.type === 'choice') {
+      return (
+        <div key={c.key}>
+          <div className="mb-1.5 text-soft">{c.label}</div>
+          <Choice label={c.label} columns={c.columns} value={value as string} options={c.options} onChange={set} />
+        </div>
+      )
+    }
+    const whole = (c.step ?? 1) >= 1
+    return (
+      <Slider
+        key={c.key} label={c.label} unit={c.unit} min={c.min} max={c.max} step={c.step} value={value as number}
+        defaultValue={defaults[c.key] as number} onChange={(v) => set(whole ? Math.round(v) : v)}
+      />
+    )
   }
-
   return (
-    <Section
-      title={effect.label}
-      action={
-        <button type="button" onClick={reset} className="rounded px-1.5 py-1 text-xs text-soft hover:bg-raised hover:text-text">
-          Reset mode
-        </button>
-      }
-    >
-      {(effect.controls as Control<never>[]).map((c) => {
-        if (c.when && !c.when(params as never)) return null
-        const key = c.key as string
-        const value = params[key]
-        const set = (next: number | boolean | string) => patchParams({ [key]: next })
-        if (c.type === 'toggle') return <Toggle key={key} label={c.label} checked={value as boolean} onChange={set} />
-        if (c.type === 'choice') {
-          return (
-            <div key={key}>
-              <div className="mb-1.5 text-soft">{c.label}</div>
-              <Choice label={c.label} columns={c.columns} value={value as string} options={c.options} onChange={set} />
-            </div>
-          )
-        }
-        const whole = (c.step ?? 1) >= 1
-        return (
-          <Slider
-            key={key} label={c.label} unit={c.unit} min={c.min} max={c.max} step={c.step} value={value as number}
-            defaultValue={defaults[key] as number} onChange={(v) => set(whole ? Math.round(v) : v)}
-          />
-        )
-      })}
+    <Section title={label} action={<LinkButton onClick={resetEngine}>Reset engine</LinkButton>}>
+      {controls.map(render)}
+      {muted && <p className="text-xs leading-relaxed text-soft">Badges are hidden while the text style is Hidden.</p>}
+      {points && !muted && (
+        <div className="flex items-center justify-between gap-2 text-xs text-soft">
+          Drag the circles on the Brand Systems canvas to move {points === 'points' ? 'colours' : 'badges'}.
+          {(params[points] as number[]).length > 0 && <LinkButton onClick={() => patchParams({ [points]: [] })}>Undo moves</LinkButton>}
+        </div>
+      )}
     </Section>
+  )
+}
+
+const STYLES: { value: LayoutSettings['style']; label: string }[] = [
+  { value: 'none', label: 'Hidden' }, { value: 'free', label: 'Plain' }, { value: 'panel', label: 'Panel' },
+  { value: 'card', label: 'Card' }, { value: 'glass', label: 'Glass' }, { value: 'banner', label: 'Banner' },
+]
+const titled = <T extends string>(values: T[]) => values.map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) }))
+
+/** Where the block sits: anchors, then a nudge from there. */
+function PlacementControls() {
+  const { doc: { text }, patchLayout } = useStudio()
+  const { style, across, position } = text
+  // Loose words read best aligned to the side they sit on; cards keep their own alignment.
+  const go = (next: Align, down: LayoutSettings['position']) => {
+    const moved = next !== across
+    patchLayout({
+      across: next, position: down, ...(moved && { x: 0 }), ...(down !== position && { y: 0 }),
+      ...(next === across && down === position && { x: 0, y: 0 }),
+      ...(moved && style !== 'card' && style !== 'glass' && { align: next }),
+    })
+  }
+  return (
+    <>
+      <h3 className="mt-2 border-t border-line pt-3 text-xs font-semibold">Alignment and placement</h3>
+      <div className="flex items-center gap-3">
+        <PlacementPad across={across} down={position} onChange={go} />
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <Choice label="Horizontal placement" value={across} options={titled<Align>(['left', 'center', 'right'])} onChange={(v) => go(v, position)} />
+          <Choice label="Vertical placement" value={position} options={titled<LayoutSettings['position']>(['top', 'middle', 'bottom'])} onChange={(v) => go(across, v)} />
+        </div>
+      </div>
+      <Slider label="Offset X" value={text.x} min={-0.5} max={0.5} step={0.01} defaultValue={0} onChange={(x) => patchLayout({ x })} />
+      <Slider label="Offset Y" value={text.y} min={-0.5} max={0.5} step={0.01} defaultValue={0} onChange={(y) => patchLayout({ y })} />
+      <div>
+        <div className="mb-1.5 text-soft">Text alignment</div>
+        <Choice label="Text alignment" value={text.align} options={titled<Align>(['left', 'center', 'right'])} onChange={(align) => patchLayout({ align })} />
+      </div>
+    </>
+  )
+}
+
+function TextPanel() {
+  const { poster, doc, patchCopy, patchLayout } = useStudio()
+  const { copy } = poster
+  const { text } = doc
+  const { usesTags, holdsText } = EFFECTS[poster.mode]
+  // These engines spell the headline out as their pattern, with or without a text block.
+  const inEngine = poster.mode === 'type' || (poster.mode === 'ascii' && Boolean(doc.params.letters))
+  const shown = text.style !== 'none'
+  const boxed = ['card', 'glass', 'panel'].includes(text.style)
+  return (
+    <Section title="Text and brand overlay">
+      <Choice label="Text style" columns={3} value={text.style} options={STYLES} onChange={(style) => patchLayout({ style })} />
+      {!shown && <p className="text-xs leading-relaxed text-soft">Words, labels and the brand mark are hidden. Only the artwork is drawn.</p>}
+      {(shown || inEngine) && (
+        <>
+          <TextField label="Headline" value={copy.headline} onChange={(headline) => patchCopy({ headline })} />
+          {shown && <TextField label="Subheadline" value={copy.sub} onChange={(sub) => patchCopy({ sub })} />}
+          {shown && usesTags && doc.params.tags && (
+            <TextField label="Badges, one per line" rows={4} value={copy.tags} onChange={(tags) => patchCopy({ tags })} />
+          )}
+          <FontPicker text={copy} onChange={patchCopy} />
+        </>
+      )}
+      {shown && (
+        <>
+          <Slider label="Text size" value={text.size} min={0.4} max={2.5} step={0.05} defaultValue={1} onChange={(size) => patchLayout({ size })} />
+          {!(text.style === 'free' && holdsText) && (
+            <Slider label="Block width" value={text.width} min={0.35} max={1.3} step={0.01} defaultValue={1} onChange={(width) => patchLayout({ width })} />
+          )}
+          {boxed && <Slider label="Corner radius" value={text.corner} min={0} max={0.1} step={0.002} defaultValue={0} onChange={(corner) => patchLayout({ corner })} />}
+          {(text.style === 'card' || text.style === 'glass') && <Toggle label="Short rules" checked={text.rule} onChange={(rule) => patchLayout({ rule })} />}
+          <PlacementControls />
+        </>
+      )}
+    </Section>
+  )
+}
+
+function ColorPanel() {
+  const { doc, palette, patchColors } = useStudio()
+  return (
+    <Section title="Colour roles">
+      <SwatchPicker label="Background" palette={palette} value={doc.colors.groundId} allowAuto allowNone onChange={(groundId) => patchColors({ groundId })} />
+      <SwatchPicker label="Accent" palette={palette} value={doc.colors.accentId} allowAuto onChange={(accentId) => patchColors({ accentId })} />
+    </Section>
+  )
+}
+
+export function ParamControls() {
+  return (
+    <>
+      <EnginePanel />
+      <TextPanel />
+      <ColorPanel />
+    </>
   )
 }

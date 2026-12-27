@@ -1,10 +1,11 @@
 import { contrast } from '../lib/color'
 import { multiply, rotate, scale, segsToPath, translate } from '../lib/geometry'
 import { createRng, hashSeed } from '../lib/random'
-import type { Asset, Swatch } from '../lib/types'
+import type { Asset, Matrix } from '../lib/types'
 import { readableOn } from './colors'
+import { silhouettePath } from './sampler'
 import type { Surface } from './surface'
-import type { BrandSettings, Pal } from './types'
+import type { BrandSettings, Pal, RenderEnv } from './types'
 
 const paths = new WeakMap<Asset, string[]>()
 
@@ -18,7 +19,7 @@ function assetPaths(asset: Asset): string[] {
 export function drawAsset(
   s: Surface, asset: Asset, on: string, pal: Pal, color: BrandSettings['color'] = 'original', tint?: string,
 ) {
-  const single = tint ?? readableOn(on, pal.dark, pal.light)
+  const single = (color === 'single' && tint) || readableOn(on, pal.dark, pal.light)
   // A one-colour logo that would vanish into its background is recoloured.
   const paints = new Set(asset.shapes.flatMap((x) => [x.fill, x.stroke]).filter((c) => c !== null))
   const vanishes = paints.size === 1 && contrast([...paints][0], on) < 2
@@ -41,26 +42,27 @@ export function drawAsset(
   })
 }
 
-/** Hero, tiled and scattered placement. Stamps are drawn by the cards themselves. */
-export function drawBrand(
-  s: Surface, asset: Asset, brand: BrandSettings, pal: Pal, palette: Swatch[], W: number, H: number, seed: number,
-) {
-  const U = Math.min(W, H)
-  const tint = palette.find((c) => c.id === brand.tintId)?.color
+const tintOf = (env: RenderEnv) => env.palette.find((c) => c.id === env.brand.tintId)?.color
+
+/** The brand as one large mark. */
+export function drawHero(env: RenderEnv, asset: Asset, matrix: Matrix) {
+  const { s, brand, pal } = env
+  s.group({ matrix, opacity: brand.opacity, blend: brand.blend }, () => drawAsset(s, asset, pal.ground, pal, brand.color, tintOf(env)))
+}
+
+/** Repeats over the whole canvas, for engines that have no marks to replace. */
+export function drawRepeats(env: RenderEnv, asset: Asset, scattered: boolean) {
+  const { s, W, H, U, brand, pal, seed } = env
   const longest = Math.max(asset.width, asset.height)
-  s.define('brand', () => drawAsset(s, asset, pal.ground, pal, brand.color, tint))
+  s.define('brand', () => drawAsset(s, asset, pal.ground, pal, brand.color, tintOf(env)))
   const place = (x: number, y: number, size: number, spin = 0) =>
     s.use('brand', multiply(translate(x, y), multiply(rotate(brand.rotate + spin), scale(size / longest))))
   s.group({ opacity: brand.opacity, blend: brand.blend }, () => {
     const dx = brand.x * W
     const dy = brand.y * H
-    if (brand.placement === 'hero') {
-      place(W / 2 + dx, H / 2 + dy, U * 0.55 * brand.scale)
-      return
-    }
     const size = U * 0.14 * brand.scale
-    const step = size * 1.5
-    if (brand.placement === 'tile') {
+    const step = Math.max(U * 0.02, size * 1.5)
+    if (!scattered) {
       const cols = Math.ceil(W / step / 2) + 1
       const rows = Math.ceil(H / step / 2) + 1
       for (let r = -rows; r <= rows; r++) {
@@ -81,4 +83,24 @@ export function drawBrand(
       place(x + dx, y + dy, size * (0.7 + rng() * 0.6), (rng() - 0.5) * 120)
     }
   })
+}
+
+/** Small marks in place of dots and tiles. Palette colouring follows the engine's own colours. */
+export function glyphDrawer(env: RenderEnv, asset: Asset): RenderEnv['glyph'] {
+  const { s, brand, pal } = env
+  const longest = Math.max(asset.width, asset.height)
+  const known = new Set<string>()
+  const flat = silhouettePath(asset, [1, 0, 0, 1, 0, 0])
+  return (x, y, size, color, turn = 0) => {
+    const tint = brand.color === 'single' ? (tintOf(env) ?? color) : color
+    const id = brand.color === 'original' ? 'glyph' : `glyph${tint}`
+    if (!known.has(id)) {
+      known.add(id)
+      s.define(id, () => {
+        if (brand.color === 'original') drawAsset(s, asset, pal.ground, pal)
+        else s.path(flat, { fill: tint })
+      }, longest / 2)
+    }
+    s.use(id, multiply(translate(x, y), multiply(rotate(brand.rotate + turn), scale((size * brand.scale) / longest))))
+  }
 }

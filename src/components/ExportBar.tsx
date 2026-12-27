@@ -1,38 +1,41 @@
-import { Download } from 'lucide-react'
+import { Clapperboard, Download } from 'lucide-react'
 import { useState } from 'react'
-import { exportImage, exportSvg } from '../poster/export'
-import { ASPECTS } from '../poster/types'
+import { canvasSize } from '../poster/types'
 import { useStudio } from '../state/StudioContext'
+import { download, exportImage, exportSvg } from '../utils/exportMedia'
+import { presetText } from '../utils/presetIO'
 import { Button } from './controls'
 import { EFFECTS } from './effects'
 
-export function ExportBar() {
-  const { doc, asset, busy } = useStudio()
+export const exportName = (label: string, aspect: string, seed: number) => `${label.toLowerCase().replace(/[^a-z]+/g, '-')}-${aspect}-${seed}`
+
+export function ExportBar({ onMotion }: { onMotion: () => void }) {
+  const { doc, asset, busy, system } = useStudio()
   const [scale, setScale] = useState(1)
   const [quality, setQuality] = useState(90)
   const [status, setStatus] = useState<{ text: string; bad?: boolean } | null>(null)
   const [working, setWorking] = useState(false)
-  const { w, h } = ASPECTS[doc.aspect]
-  const canSvg = EFFECTS[doc.mode].vector
-  const name = `${EFFECTS[doc.mode].label.toLowerCase().replace(/[^a-z]+/g, '-')}-${doc.aspect}-${doc.seed}`
+  const { w, h } = canvasSize(doc.canvas)
+  const { vector, label } = EFFECTS[doc.mode]
+  const name = exportName(label, doc.canvas.aspect, doc.seed)
 
-  const run = async (label: string, job: () => void | Promise<void>) => {
+  const run = async (what: string, job: () => void | Promise<void>) => {
     setWorking(true)
-    setStatus({ text: `Exporting ${label}…` })
+    setStatus({ text: `Exporting ${what}…` })
     // Let the message paint before a large render blocks the page.
     await new Promise((resolve) => setTimeout(resolve, 40))
     try {
       await job()
-      setStatus({ text: `${label} saved to your downloads` })
+      setStatus({ text: `${what} saved to your downloads` })
     } catch {
-      setStatus({ text: `${label} export failed. Try a smaller size.`, bad: true })
+      setStatus({ text: `${what} export failed. Try a smaller size.`, bad: true })
     }
     setWorking(false)
   }
   const disabled = working || busy
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-t border-line px-4 py-2.5">
       <div role="group" aria-label="Export size" className="flex gap-1">
         {[1, 2, 3].map((n) => (
           <button
@@ -44,27 +47,33 @@ export function ExportBar() {
         ))}
       </div>
       <span className="font-mono text-xs text-soft">{w * scale} × {h * scale}</span>
-      <span role="status" className={`mr-auto ml-2 text-xs ${status?.bad ? 'text-alert' : 'text-soft'}`}>{status?.text}</span>
-      <label className="flex items-center gap-2 text-xs text-soft">
-        JPEG quality
-        <input
-          type="range" min={40} max={100} value={quality} onChange={(e) => setQuality(e.target.valueAsNumber)}
-          className="range !w-20" style={{ '--fill': `${((quality - 40) / 60) * 100}%` } as React.CSSProperties}
-        />
-        <span className="w-6 font-mono">{quality}</span>
-      </label>
-      <Button disabled={disabled} onClick={() => run('JPEG', () => exportImage(doc, asset, name, scale, 'jpeg', quality / 100))}>
-        <Download size={16} aria-hidden /> JPEG
-      </Button>
-      <Button
-        disabled={disabled || !canSvg} title={canSvg ? undefined : 'This mode is painted pixel by pixel, so it has no SVG version'}
-        onClick={() => run('SVG', () => exportSvg(doc, asset, name))}
-      >
-        <Download size={16} aria-hidden /> SVG
-      </Button>
       <Button primary disabled={disabled} onClick={() => run('PNG', () => exportImage(doc, asset, name, scale, 'png', 1))}>
         <Download size={16} aria-hidden /> PNG
       </Button>
+      <Button disabled={disabled} onClick={() => run('JPEG', () => exportImage(doc, asset, name, scale, 'jpeg', quality / 100))}>
+        JPEG
+      </Button>
+      <label className="flex items-center gap-2 text-xs text-soft">
+        Quality
+        <input
+          type="range" min={40} max={100} value={quality} aria-label="JPEG quality" onChange={(e) => setQuality(e.target.valueAsNumber)}
+          className="range !w-16" style={{ '--fill': `${((quality - 40) / 60) * 100}%` } as React.CSSProperties}
+        />
+        <span className="w-6 font-mono">{quality}</span>
+      </label>
+      <Button
+        disabled={disabled || !vector} title={vector ? undefined : 'This engine is painted pixel by pixel, so it has no SVG version'}
+        onClick={() => run('SVG', () => exportSvg(doc, asset, name))}
+      >
+        SVG
+      </Button>
+      <Button disabled={disabled} onClick={() => run('Preset', () => download(presetText(system), `brand-system-${name}.json`, 'application/json'))}>
+        Preset JSON
+      </Button>
+      <Button className="ml-auto" onClick={onMotion}>
+        <Clapperboard size={16} aria-hidden /> Send to Motion Studio
+      </Button>
+      <span role="status" className={`w-full text-xs empty:hidden ${status?.bad ? 'text-alert' : 'text-soft'}`}>{status?.text}</span>
     </div>
   )
 }

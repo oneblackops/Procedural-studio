@@ -1,34 +1,68 @@
 import { EFFECTS } from '../components/effects'
+import { mixHex } from '../lib/color'
 import { multiply, rotate, scale, translate } from '../lib/geometry'
-import type { Asset } from '../lib/types'
+import type { Asset, Matrix } from '../lib/types'
 import { embeddedFontCss } from '../state/fontStore'
-import { drawAsset, drawBrand } from './brand'
-import { makePal, readableOn } from './colors'
+import { drawAsset, drawHero, drawRepeats, glyphDrawer } from './brand'
+import { makePal } from './colors'
+import { brandMatrix, makeDistance, makePush, makeTone, pictureColor, silhouettePath } from './sampler'
 import { CanvasSurface, SvgSurface, type Surface } from './surface'
-import { drawFreeText, layoutFreeText } from './text'
-import { ASPECTS, type Effect, type ModeId, type PosterDoc, type RenderEnv } from './types'
+import { placeBanner, placeText } from './text'
+import { canvasSize, type BrandSettings, type PosterDoc, type RenderEnv } from './types'
 
 export function posterPal(doc: PosterDoc) {
-  const effect = EFFECTS[doc.mode] as Effect<ModeId>
-  const colors = doc.mode === 'hand' ? { groundId: doc.params.paperId, accentId: 'auto' } : doc.colors
-  return makePal(doc.palette, colors, effect.ground(doc.params))
+  return makePal(doc.palette, doc.colors, EFFECTS[doc.mode].ground(doc.params))
+}
+
+/** How much of the page the brand spans when it leads the composition. */
+const SHARE = { hero: 0.6, mask: 0.9, repel: 0.5 }
+
+/**
+ * The role the brand actually plays. The Hidden text style switches every role off,
+ * so only the engine's own artwork is drawn.
+ */
+function driveOf({ brand, text }: PosterDoc, asset: Asset | null): BrandSettings['drive'] {
+  if (!asset) return 'none'
+  return text.style === 'none' ? 'none' : brand.drive
+}
+
+/** Page inside the frame, and the banner that takes a strip of it. */
+function pageOf(doc: PosterDoc, asset: Asset | null) {
+  const { w, h } = canvasSize(doc.canvas)
+  const { brand, text } = doc
+  const pal = posterPal(doc)
+  const drive = driveOf(doc, asset)
+  const shown = EFFECTS[doc.mode].showsBrand?.(doc.params) ?? false
+  const frame = doc.canvas.frame * Math.min(w, h)
+  const W = w - frame * 2
+  const H = h - frame * 2
+  const U = Math.min(W, H)
+  const stampSize = drive === 'stamp' && !shown ? U * 0.14 * brand.scale : 0
+  const banner = text.style === 'banner' ? placeBanner({ W, H, U, text, stampSize, pal }) : null
+  const strip = banner?.docked ? banner.rect.h : 0
+  const top = text.position === 'top' ? strip : 0
+  return { w, h, W, H, U, frame, pal, drive, shown, stampSize, banner, strip, top }
+}
+
+/** Where the engine draws, in canvas units, for handles laid over the preview. */
+export function engineArea(doc: PosterDoc, asset: Asset | null) {
+  const { W, H, U, frame, strip, top } = pageOf(doc, asset)
+  return { x: frame, y: frame + top, w: W, h: H - strip, U }
 }
 
 export function renderPoster(s: Surface, doc: PosterDoc, asset: Asset | null) {
-  const { w: W, h: H } = ASPECTS[doc.aspect]
-  const U = Math.min(W, H)
-  const { text, brand, seed, palette } = doc
-  const effect = EFFECTS[doc.mode] as Effect<ModeId>
-  const pal = posterPal(doc)
-  const stamped = brand.placement === 'stamp' && asset !== null
+  const { brand, seed, palette, params, text } = doc
+  const effect = EFFECTS[doc.mode]
+  const { w, h, W, H, U, frame, pal, drive, shown, stampSize, banner, strip, top } = pageOf(doc, asset)
   let stampDrawn = false
 
   const env: RenderEnv = {
-    s, W, H, U, seed, pal, palette, asset, text, brand,
+    s, W, H: H - strip, U, seed, pal, palette, asset, text, brand,
+    hidden: text.style === 'none',
     textRect: null,
-    stampSize: stamped ? U * 0.14 * brand.scale : 0,
-    stamp(cx, cy, on, size = env.stampSize) {
-      if (!stamped) return
+    stampSize,
+    stamp(cx, cy, on, size = stampSize) {
+      if (!asset || !stampSize) return
       stampDrawn = true
       const tint = palette.find((c) => c.id === brand.tintId)?.color
       const matrix = multiply(
@@ -37,30 +71,84 @@ export function renderPoster(s: Surface, doc: PosterDoc, asset: Asset | null) {
       )
       s.group({ matrix, opacity: brand.opacity, blend: brand.blend }, () => drawAsset(s, asset, on, pal, brand.color, tint))
     },
+    tiling: drive === 'tile' && effect.tiles === true,
+    glyph: () => {},
+    repelling: drive === 'repel' && effect.repels === true,
+    push: (x, y) => [x, y],
+    blocked: () => false,
+    brandDistance: null,
+    tone: (o) => makeTone(env, { contrast: 1, invert: false, scale: 1, angle: 90, phase: 0, ...o }),
+    brandColor: (x, y, zoom) => pictureColor(env, x, y, zoom),
   }
-  env.textRect = layoutFreeText(env)?.rect ?? null
-
-  effect.render(env, doc.params)
-  if (asset && !stamped && brand.placement !== 'none') drawBrand(s, asset, brand, pal, palette, W, H, seed)
-  effect.overlay?.(env, doc.params)
-  if (effect.textStyle === 'free') drawFreeText(env, readableOn(pal.ground, pal.dark, pal.light), text.panel ? pal.ground : null)
-
-  // With no card to sit in, the stamp becomes a seal in the corner.
-  if (stamped && !stampDrawn) {
-    const r = env.stampSize * 0.85
-    const right = text.align === 'right' && text.position === 'bottom'
-    const cx = right ? U * 0.07 + r : W - U * 0.07 - r
-    const cy = H - U * 0.07 - r
-    const fill = pal.ground === pal.light ? pal.dark : pal.light
-    s.circle(cx + brand.x * W, cy + brand.y * H, r, { fill })
-    env.stamp(cx, cy, fill)
+  const words = banner || effect.holdsText?.(env, params) ? null : placeText(env, effect.vector === false)
+  env.textRect = words?.rect ?? (banner && !strip ? banner.rect : null)
+  if (asset) {
+    env.glyph = glyphDrawer(env, asset)
+    // Measured only if an engine asks.
+    let distance: ReturnType<typeof makeDistance> | null = null
+    env.brandDistance = (x, y) => (distance ??= makeDistance(asset, brandMatrix(env, asset, SHARE.mask)))(x, y)
   }
-  if (doc.grain > 0) s.grain(W, H, doc.grain, seed)
+
+  const engine = () => {
+    let matrix: Matrix | null = null
+    if (asset && (drive === 'hero' || drive === 'mask' || drive === 'repel')) matrix = brandMatrix(env, asset, SHARE[drive])
+    if (matrix && asset && drive === 'mask') {
+      const clip = silhouettePath(asset, matrix)
+      // A slight lift keeps the shape readable where the engine is sparse.
+      if (doc.colors.groundId !== 'none') s.path(clip, { fill: mixHex(pal.ground, pal.fg, 0.07) })
+      s.group({ clip }, () => {
+        effect.render(env, params)
+        effect.overlay?.(env, params)
+      })
+      return
+    }
+    if (matrix && asset && env.repelling) Object.assign(env, makePush(asset, matrix, Math.max(1, brand.clearance * U)))
+    effect.render(env, params)
+    if (matrix && asset && drive === 'repel') {
+      if (!env.repelling) {
+        s.path(silhouettePath(asset, matrix), { fill: pal.ground, stroke: pal.ground, width: brand.clearance * U * 2, join: 'round' })
+      }
+      if (brand.showBrand) drawHero(env, asset, matrix)
+    } else if (matrix && asset && !shown) drawHero(env, asset, matrix)
+    else if (asset && drive === 'tile' && !env.tiling) drawRepeats(env, asset, false)
+    else if (asset && drive === 'scatter') drawRepeats(env, asset, true)
+    effect.overlay?.(env, params)
+  }
+
+  const page = () => {
+    if (doc.colors.groundId !== 'none') s.rect(0, 0, W, H, { fill: pal.ground })
+    if (banner && strip) {
+      const clip = `M0 0H${W}V${env.H}H0Z`
+      s.group({ matrix: translate(0, top), clip }, engine)
+    } else engine()
+    banner?.draw(env)
+    words?.draw(env)
+
+    // With no card to sit in, the stamp becomes a seal in the corner.
+    if (stampSize && !stampDrawn) {
+      const r = stampSize * 0.85
+      const [near, right, low] = [U * 0.07 + r, W - U * 0.07 - r, H - U * 0.07 - r]
+      const t = words?.rect
+      const clear = ([x, y]: number[]) => !t || x + r < t.x || x - r > t.x + t.w || y + r < t.y || y - r > t.y + t.h
+      const [cx, cy] = [[right, low], [near, low], [right, near], [near, near]].find(clear) ?? [right, low]
+      const fill = pal.ground === pal.light ? pal.dark : pal.light
+      s.circle(cx + brand.x * W, cy + brand.y * H, r, { fill })
+      env.stamp(cx, cy, fill)
+    }
+    if (doc.canvas.vignette > 0) s.vignette(W, H, doc.canvas.vignette)
+  }
+
+  if (frame > 0) {
+    s.group({ matrix: translate(frame, frame), clip: `M0 0H${W}V${H}H0Z` }, page)
+    const color = palette.find((c) => c.id === doc.canvas.frameId)?.color ?? (pal.ground === pal.light ? pal.dark : pal.light)
+    s.path(`M0 0H${w}V${h}H0ZM${frame} ${frame}V${h - frame}H${w - frame}V${frame}Z`, { fill: color })
+  } else page()
+  if (doc.canvas.grain > 0) s.grain(w, h, doc.canvas.grain, seed)
 }
 
 /** Renders at `pixelScale` device pixels per poster unit. */
 export function renderToCanvas(canvas: HTMLCanvasElement, doc: PosterDoc, asset: Asset | null, pixelScale: number) {
-  const { w, h } = ASPECTS[doc.aspect]
+  const { w, h } = canvasSize(doc.canvas)
   canvas.width = Math.max(1, Math.round(w * pixelScale))
   canvas.height = Math.max(1, Math.round(h * pixelScale))
   const ctx = canvas.getContext('2d')
@@ -69,7 +157,7 @@ export function renderToCanvas(canvas: HTMLCanvasElement, doc: PosterDoc, asset:
 }
 
 export function renderToSvg(doc: PosterDoc, asset: Asset | null): string {
-  const { w, h } = ASPECTS[doc.aspect]
+  const { w, h } = canvasSize(doc.canvas)
   const surface = new SvgSurface()
   renderPoster(surface, doc, asset)
   return surface.toString(w, h, embeddedFontCss)

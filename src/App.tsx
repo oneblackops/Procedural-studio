@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Sidebar } from './components/Sidebar'
 import { StudioProvider } from './state/StudioContext'
-import { MotionPlaceholder, ThreePlaceholder } from './studios/ComingNext'
+import { MotionStudio } from './studios/MotionStudio'
 import { PosterStudio } from './studios/PosterStudio'
+import { ThreePlaceholder } from './studios/ThreePlaceholder'
 
 const TABS = [
-  { id: 'vector', label: 'Procedural Vector & Textures' },
+  { id: 'vector', label: 'Brand Systems' },
   { id: 'motion', label: 'Motion & Lottie' },
   { id: 'three', label: '3D Studio' },
 ] as const
@@ -32,10 +33,10 @@ export default function App() {
             ))}
           </nav>
         </header>
-        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[272px_minmax(0,1fr)_288px]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)_296px]">
           <Sidebar />
-          {tab === 'vector' && <PosterStudio />}
-          {tab === 'motion' && <MotionPlaceholder />}
+          {tab === 'vector' && <PosterStudio onMotion={() => setTab('motion')} />}
+          {tab === 'motion' && <MotionStudio />}
           {tab === 'three' && <ThreePlaceholder />}
         </div>
       </div>

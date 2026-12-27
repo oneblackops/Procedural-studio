@@ -1,52 +1,71 @@
 import { mixHex } from '../../lib/color'
 import { createRng, hashSeed, noise2 } from '../../lib/random'
-import type { Effect } from '../../poster/types'
+import { ui, type Effect } from '../../poster/types'
+import { diamond, plus, TAU } from './shared'
 
+interface P {
+  formation: string; tile: number; density: number; shape: string; inset: number; corner: number; glow: boolean; outline: boolean
+  grid: number; connectors: boolean; pulse: number; twinkle: number
+}
 interface Tile { c: number; r: number; color: string; size: number; ghost?: boolean }
 
-export const mosaic: Effect<'mosaic'> = {
-  id: 'mosaic',
+const c = ui<P>()
+
+export const mosaic: Effect<P> = {
   label: 'Tile mosaic',
   vector: true,
   defaults: {
-    formation: 'bars', tile: 36, density: 0.55, inset: 0.12, corner: 0, glow: false, outline: false, grid: 0.06, connectors: true,
+    formation: 'histogram', tile: 36, density: 0.55, shape: 'square', inset: 0.12, corner: 0, glow: false, outline: false,
+    grid: 0.06, connectors: true, pulse: 0, twinkle: 0,
   },
-  text: { headline: 'Every signal, in one place.', sub: 'A live picture of everything you run.', font: 'sans', align: 'left', position: 'top' },
-  textStyle: 'free',
+  layout: { style: 'free', align: 'left', position: 'top', size: 0.9 },
+  tiles: true,
+  repels: true,
+  showsBrand: (p) => p.shape === 'brand',
   controls: [
-    { type: 'choice', key: 'formation', label: 'Formation', options: [{ value: 'emblem', label: 'Emblem' }, { value: 'bars', label: 'Data bars' }, { value: 'scatter', label: 'Scatter' }] },
-    { type: 'slider', key: 'tile', label: 'Tile size', min: 14, max: 180, step: 2 },
-    { type: 'slider', key: 'density', label: 'Density', min: 0.05, max: 1, step: 0.05 },
-    { type: 'slider', key: 'inset', label: 'Gap between tiles', min: 0, max: 0.7, step: 0.01 },
-    { type: 'slider', key: 'corner', label: 'Corner radius', min: 0, max: 0.5, step: 0.01 },
-    { type: 'toggle', key: 'glow', label: 'Glow' },
-    { type: 'toggle', key: 'outline', label: 'Outline only' },
-    { type: 'toggle', key: 'connectors', label: 'Connector lines' },
-    { type: 'slider', key: 'grid', label: 'Grid strength', min: 0, max: 0.5, step: 0.01 },
+    c.choice('formation', 'Formation', { emblem: 'Emblem', histogram: 'Histogram', sweep: 'Sweep', edge: 'Edge frame', scatter: 'Scatter' }, 3),
+    c.slider('tile', 'Tile size', 14, 180, 2),
+    c.slider('density', 'Density', 0.05, 1, 0.05),
+    c.heading('Tiles'),
+    c.choice('shape', 'Tile shape', { square: 'Square', circle: 'Circle', diamond: 'Diamond', plus: 'Plus', brand: 'Brand' }, 3),
+    c.slider('inset', 'Gap between tiles', 0, 0.7, 0.01),
+    c.slider('corner', 'Corner radius', 0, 0.5, 0.01, (p) => p.shape === 'square'),
+    c.toggle('glow', 'Glow'),
+    c.toggle('outline', 'Outline only', (p) => p.shape !== 'brand'),
+    c.slider('pulse', 'Size variation', 0, 1, 0.05),
+    c.cycle('twinkle', 'Twinkle phase', (p) => p.pulse > 0),
+    c.heading('Wireframe'),
+    c.toggle('connectors', 'Connector lines'),
+    c.slider('grid', 'Grid strength', 0, 0.5, 0.01),
+  ],
+  motion: [
+    { target: 'p:twinkle', curve: 'linear', amount: 1, rate: 1 },
+    { target: 'p:pulse', curve: 'ease', amount: 0.7, rate: 1 },
   ],
   ground: () => 'dark',
-  render({ s, W, H, U, pal, seed, textRect }, p) {
-    s.rect(0, 0, W, H, { fill: pal.ground })
+  render(env, p) {
+    const { s, W, H, U, pal, seed, textRect } = env
     const cell = p.tile * (U / 1080)
     // Odd counts keep one tile exactly on the page centre.
     const halfC = Math.ceil(W / cell / 2)
     const halfR = Math.ceil(H / cell / 2)
-    const px = (c: number) => W / 2 + c * cell
-    const py = (r: number) => H / 2 + r * cell
+    const px = (x: number) => W / 2 + x * cell
+    const py = (y: number) => H / 2 + y * cell
     const rng = createRng(hashSeed(seed, 71))
-    const colors = pal.colors
+    const { colors } = pal
+    const any = () => colors[Math.floor(rng() * colors.length)]
     const tiles: Tile[] = []
     const lines: { d: string; color: string }[] = []
-    const inText = (c: number, r: number) => {
+    const inText = (x: number, y: number) => {
       if (!textRect) return false
       const pad = cell / 2 + U * 0.03
-      return px(c) > textRect.x - pad && px(c) < textRect.x + textRect.w + pad && py(r) > textRect.y - pad && py(r) < textRect.y + textRect.h + pad
+      return px(x) > textRect.x - pad && px(x) < textRect.x + textRect.w + pad && py(y) > textRect.y - pad && py(y) < textRect.y + textRect.h + pad
     }
 
     if (p.grid > 0) {
       let d = ''
-      for (let c = -halfC; c <= halfC + 1; c++) d += `M${px(c - 0.5)} 0V${H}`
-      for (let r = -halfR; r <= halfR + 1; r++) d += `M0 ${py(r - 0.5)}H${W}`
+      for (let x = -halfC; x <= halfC + 1; x++) d += `M${px(x - 0.5)} 0V${H}`
+      for (let y = -halfR; y <= halfR + 1; y++) d += `M0 ${py(y - 0.5)}H${W}`
       s.path(d, { stroke: mixHex(pal.ground, pal.fg, p.grid), width: U * 0.001 })
     }
 
@@ -60,8 +79,7 @@ export const mosaic: Effect<'mosaic'> = {
       }
       const mid = Math.round(((top + bottom) / 2 - H / 2) / cell)
       const room = Math.min(U * 0.4, (bottom - top) / 2 - U * 0.05)
-      const reach = Math.max(2, Math.min(9, Math.floor(room / cell) - 1))
-      const ring = (a: number, b: number) => colors[(a + b * 2) % colors.length]
+      const reach = Math.max(2, Math.min(14, Math.floor(room / cell) - 1))
       for (let a = 0; a <= reach; a++) {
         for (let b = 0; b <= a; b++) {
           const far = Math.hypot(a, b) / reach
@@ -71,44 +89,62 @@ export const mosaic: Effect<'mosaic'> = {
           if (!on && !ghost) continue
           const size = far > 0.75 && rng() < 0.5 ? 0.6 : 1
           // Mirror across both axes and the diagonal for eightfold symmetry.
-          const seen = new Set<string>()
-          for (const [x, y] of [[a, b], [b, a]]) {
-            for (const sx of [-1, 1]) {
-              for (const sy of [-1, 1]) {
-                const key = `${x * sx},${y * sy}`
-                if (seen.has(key)) continue
-                seen.add(key)
-                tiles.push({ c: x * sx, r: y * sy + mid, color: ring(a, b), size, ghost })
-              }
-            }
+          const spots = [[a, b], [b, a]].flatMap(([x, y]) => [[x, y], [-x, y], [x, -y], [-x, -y]])
+          for (const key of new Set(spots.map(([x, y]) => `${x + 0},${y + 0}`))) {
+            const [x, y] = key.split(',').map(Number)
+            tiles.push({ c: x, r: y + mid, color: colors[(a + b * 2) % colors.length], size, ghost })
           }
         }
       }
       if (p.connectors) {
         const n = reach + 1
+        const color = colors[1 % colors.length]
         for (const [x, y] of [[n, n], [-n, n], [n, -n], [-n, -n], [n, 0], [-n, 0], [0, n], [0, -n]]) {
-          const color = colors[1 % colors.length]
           lines.push({ d: `M${px(0)} ${py(mid)}L${px(x)} ${py(y + mid)}`, color })
           tiles.push({ c: x, r: y + mid, color, size: 0.6 })
         }
       }
-    } else if (p.formation === 'bars') {
+    } else if (p.formation === 'histogram') {
       const floor = Math.floor((H / 2 + cell / 2) / cell)
       const ceiling = textRect && textRect.y < H / 2 ? (textRect.y + textRect.h + U * 0.05 - H / 2) / cell : -halfR * 0.8
       const rise = Math.max(2, floor - ceiling)
-      for (let c = -halfC; c <= halfC; c++) {
-        const t = (c + halfC) / (halfC * 2 || 1)
-        const wave = noise2(c * 0.35, 3, hashSeed(seed, 72)) * 0.16
+      for (let x = -halfC; x <= halfC; x++) {
+        const t = (x + halfC) / (halfC * 2 || 1)
+        const wave = noise2(x * 0.35, 3, hashSeed(seed, 72)) * 0.16
         const height = Math.max(1, Math.round(rise * Math.min(1, Math.max(0.04, 0.06 + t * 0.85 + wave))))
         for (let k = 0; k < height; k++) {
-          const depth = k / height
           // The crest is solid; tiles thin out further down.
-          if (k >= 3 && rng() > p.density * (1.1 - depth * 0.6)) continue
-          tiles.push({ c, r: floor - height + k + 1, color: k < 4 ? colors[k % colors.length] : colors[Math.floor(rng() * colors.length)], size: k < 3 || rng() < 0.6 ? 1 : 0.6 })
+          if (k >= 3 && rng() > p.density * (1.1 - (k / height) * 0.6)) continue
+          tiles.push({ c: x, r: floor - height + k + 1, color: k < 4 ? colors[k % colors.length] : any(), size: k < 3 || rng() < 0.6 ? 1 : 0.6 })
         }
         if (p.connectors && rng() < 0.6) {
           const top = py(floor - height + 0.5)
-          lines.push({ d: `M${px(c - 0.5)} ${top}V${top + cell * (1 + Math.floor(rng() * 4))}`, color: colors[Math.floor(rng() * colors.length)] })
+          lines.push({ d: `M${px(x - 0.5)} ${top}V${top + cell * (1 + Math.floor(rng() * 4))}`, color: any() })
+        }
+      }
+    } else if (p.formation === 'sweep' || p.formation === 'edge') {
+      const slope = H / W
+      for (let y = -halfR; y <= halfR; y++) {
+        for (let x = -halfC; x <= halfC; x++) {
+          const [u, v] = [x / halfC, y / halfR]
+          const ragged = noise2(x * 0.3, y * 0.3, hashSeed(seed, 73)) * 0.28
+          // Distance from the diagonal, or from the nearest edge.
+          const off = p.formation === 'sweep' ? Math.abs(u + v + Math.sin(u * 3) * 0.25) + ragged : (1 - Math.max(Math.abs(u), Math.abs(v))) * 1.6 + ragged
+          const chance = p.density * 1.7 * (1 - off / (0.35 + p.density * 0.7))
+          if (rng() >= chance) continue
+          const band = Math.floor(((p.formation === 'sweep' ? u - v : Math.atan2(v, u)) + 4) * 2.2)
+          tiles.push({ c: x, r: y, color: rng() < 0.7 ? colors[band % colors.length] : any(), size: chance > 0.6 ? 1 : 0.6 })
+        }
+      }
+      if (p.connectors) {
+        for (let i = 0; i < 6; i++) {
+          if (p.formation === 'sweep') {
+            const k = (rng() - 0.5) * W * 0.8
+            lines.push({ d: `M${k} ${H}L${k + W} ${H - W * slope}`, color: any() })
+          } else {
+            const e = cell * (Math.floor(rng() * 5) + 1.5)
+            lines.push({ d: `M${px(-halfC) + e} ${py(-halfR) + e}H${px(halfC) - e}V${py(halfR) - e}H${px(-halfC) + e}Z`, color: any() })
+          }
         }
       }
     } else {
@@ -118,30 +154,30 @@ export const mosaic: Effect<'mosaic'> = {
       let previous: Tile | null = null
       for (let w = 0; w < walks; w++) {
         // Best of several tries, furthest from existing chains, spreads them evenly.
-        let c = 0
-        let r = 0
+        let x = 0
+        let y = 0
         let best = -1
         for (let k = 0; k < 8; k++) {
           const [a, b] = [Math.round((rng() * 2 - 1) * halfC), Math.round((rng() * 2 - 1) * halfR)]
           if (inText(a, b)) continue
-          const gap = starts.reduce((m, [x, y]) => Math.min(m, Math.hypot(x - a, y - b)), Infinity)
-          if (gap > best) [c, r, best] = [a, b, gap]
+          const gap = starts.reduce((m, [q, r]) => Math.min(m, Math.hypot(q - a, r - b)), Infinity)
+          if (gap > best) [x, y, best] = [a, b, gap]
         }
-        starts.push([c, r])
+        starts.push([x, y])
         const dir = rng() < 0.5 ? -1 : 1
         const length = 3 + Math.floor(rng() * 6)
         let first: Tile | null = null
         for (let k = 0; k < length; k++) {
-          const key = `${c},${r}`
-          if (!used.has(key) && !inText(c, r) && Math.abs(c) <= halfC && Math.abs(r) <= halfR) {
+          const key = `${x},${y}`
+          if (!used.has(key) && !inText(x, y) && Math.abs(x) <= halfC && Math.abs(y) <= halfR) {
             used.add(key)
-            const tile = { c, r, color: colors[Math.floor(rng() * colors.length)], size: k === 0 || k === length - 1 ? 0.55 : 1 }
+            const tile = { c: x, r: y, color: any(), size: k === 0 || k === length - 1 ? 0.55 : 1 }
             tiles.push(tile)
             first ??= tile
           }
           // Diagonal steps make corner-to-corner chains; the odd turn keeps them loose.
-          c += rng() < 0.8 ? dir : -dir
-          r += rng() < 0.75 ? 1 : -1
+          x += rng() < 0.8 ? dir : -dir
+          y += rng() < 0.75 ? 1 : -1
         }
         if (first) {
           if (p.connectors && previous) {
@@ -155,24 +191,38 @@ export const mosaic: Effect<'mosaic'> = {
       }
     }
 
-    for (const line of lines) s.path(line.d, { stroke: line.color, width: U * 0.0016, opacity: p.formation === 'bars' ? 0.8 : 0.4 })
+    for (const line of lines) s.path(line.d, { stroke: line.color, width: U * 0.0016, opacity: p.formation === 'histogram' ? 0.8 : 0.4 })
     if (textRect && lines.length) {
       const pad = U * 0.015
       s.rect(textRect.x - pad, textRect.y - pad, textRect.w + pad * 2, textRect.h + pad * 2, { fill: pal.ground })
     }
     const thin = Math.max(1.5, cell * 0.05)
+    const shape = env.tiling ? 'brand' : p.shape
+    const beat = createRng(hashSeed(seed, 74))
     for (const t of tiles) {
+      const wink = 1 - p.pulse * (0.5 + 0.5 * Math.sin((beat() + p.twinkle) * TAU))
       if (inText(t.c, t.r)) continue
-      const draw = (size: number, paint: Parameters<typeof s.rect>[4]) =>
-        s.rect(px(t.c) - size / 2, py(t.r) - size / 2, size, size, paint, size * p.corner)
-      const size = cell * (1 - p.inset) * t.size
+      const [x, y] = env.push(px(t.c), py(t.r))
+      const draw = (size: number, paint: Parameters<typeof s.rect>[4]) => {
+        if (size <= 0) return
+        if (shape === 'circle') s.circle(x, y, size / 2, paint)
+        else if (shape === 'diamond') s.path(diamond(x, y, size / 2), paint)
+        else if (shape === 'plus') s.path(plus(x, y, size / 2), paint)
+        else s.rect(x - size / 2, y - size / 2, size, size, paint, size * p.corner)
+      }
+      const size = cell * (1 - p.inset) * t.size * wink
+      if (size < cell * 0.03) continue
+      if (shape === 'brand') {
+        env.glyph(x, y, size * (t.ghost ? 0.5 : 1), t.ghost ? mixHex(pal.ground, t.color, 0.35) : t.color)
+        continue
+      }
       if (t.ghost) {
         draw(size * 0.6, { stroke: mixHex(pal.ground, t.color, 0.35), width: thin * 0.7 })
         continue
       }
       if (p.glow) {
-        draw(size + cell * 0.9, { fill: t.color, opacity: 0.09 })
-        draw(size + cell * 0.45, { fill: t.color, opacity: 0.16 })
+        draw(size + cell * 0.9 * wink, { fill: t.color, opacity: 0.09 })
+        draw(size + cell * 0.45 * wink, { fill: t.color, opacity: 0.16 })
       }
       if (p.outline) draw(size - thin, { fill: mixHex(pal.ground, t.color, 0.15), stroke: t.color, width: thin })
       else draw(size, { fill: t.color })
