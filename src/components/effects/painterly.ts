@@ -1,39 +1,58 @@
 import { hexChannels, luminance } from '../../lib/color'
 import { createNoise, createRng, fbm, hashSeed } from '../../lib/random'
 import { ui, type Effect } from '../../poster/types'
+import { paintPicture, type PaintingParams } from './painting'
 import { loop } from './shared'
 
-
-interface P {
-  bands: number; colors: number; angle: number; flow: number; fray: number; grass: number; patches: number
-  splatter: number; stipple: number; scale: number; drift: number
+interface P extends PaintingParams {
+  source: string
+  bands: number; colors: number; angle: number; flow: number; grass: number
 }
 
 const c = ui<P>()
+const bands = (p: P) => p.source !== 'image'
+const image = (p: P) => !bands(p)
 
 export const painterly: Effect<P> = {
   label: 'Painterly grain',
   vector: false,
   slow: true,
-  defaults: { bands: 7, colors: 7, angle: 0, flow: 0.9, fray: 0.5, grass: 0.5, patches: 0.4, splatter: 0.35, stipple: 0.15, scale: 1, drift: 0 },
+  defaults: {
+    bands: 7, colors: 7, angle: 0, flow: 0.9, fray: 0.5, grass: 0.5, patches: 0.4, splatter: 0.35, stipple: 0.15, scale: 1, drift: 0,
+    source: 'bands', fit: 'fit', zoom: 1, density: 1, levels: 10, snap: 'original', crisp: 0.6, ink: 0, texture: 0.5,
+  },
   layout: { style: 'card', align: 'center', position: 'middle', corner: 0.004, rule: true },
+  showsBrand: image,
   controls: [
-    c.slider('bands', 'Bands', 2, 16),
-    c.slider('colors', 'Pigments', 2, 12),
-    c.slider('angle', 'Angle', -90, 90, 1, undefined, '°'),
-    c.slider('flow', 'Rolling hills', 0, 3, 0.05),
-    c.cycle('drift', 'Hill drift', (p) => p.flow > 0),
+    c.choice('source', 'Input source', { bands: 'Procedural bands', image: 'Uploaded image / SVG' }, 1),
+    c.slider('bands', 'Bands', 2, 16, 1, bands),
+    c.slider('colors', 'Pigments', 2, 12, 1, bands),
+    c.slider('angle', 'Angle', -90, 90, 1, bands, '°'),
+    c.slider('flow', 'Rolling hills', 0, 3, 0.05, bands),
+    c.cycle('drift', 'Hill drift', (p) => bands(p) && p.flow > 0),
+    c.choice('fit', 'Picture size', { fit: 'Fit', fill: 'Fill', center: 'Centre' }, undefined, image),
+    c.slider('zoom', 'Zoom', 0.2, 4, 0.05, image),
+    c.choice('snap', 'Paint colours', { original: 'Original', palette: 'Brand palette' }, undefined, image),
+    c.slider('levels', 'Colour levels', 2, 24, 1, image),
+    c.slider('crisp', 'Keep edges', 0, 1, 0.05, image),
+    c.slider('ink', 'Ink outline', 0, 1, 0.05, image),
     c.heading('Brush'),
+    c.slider('scale', 'Brush size', 0.4, 3, 0.1),
+    c.slider('density', 'Stroke density', 0, 3, 0.05, image),
+    c.cycle('drift', 'Brush movement', (p) => image(p) && p.density > 0),
     c.slider('fray', 'Frayed edges', 0, 2, 0.05),
-    c.slider('grass', 'Upright strokes', 0, 1, 0.05),
-    c.slider('patches', 'Worn pigment', 0, 1, 0.05),
+    c.slider('grass', 'Upright strokes', 0, 1, 0.05, bands),
+    c.slider('patches', 'Worn pigment', 0, 1, 0.05, bands),
+    c.slider('patches', 'Dry brush', 0, 1, 0.05, image),
     c.slider('splatter', 'Splatter', 0, 1, 0.05),
     c.slider('stipple', 'Stipple', 0, 1, 0.05),
-    c.slider('scale', 'Brush size', 0.4, 3, 0.1),
+    c.slider('texture', 'Texture grain', 0, 1, 0.05, image),
   ],
   motion: [{ target: 'p:drift', curve: 'linear', amount: 1, rate: 1 }],
   ground: () => 'dark',
-  render({ s, W, H, U, pal, seed }, p) {
+  render(env, p) {
+    if (image(p) && env.asset) return paintPicture(env, env.asset, p)
+    const { s, W, H, U, pal, seed } = env
     const rng = createRng(hashSeed(seed, 81))
     const pigments = [...new Set([...pal.colors, pal.dark, pal.light])].slice(0, 12)
     const pool = pigments.slice(0, Math.max(2, p.colors)).map((hex) => ({ rgb: hexChannels(hex), lum: luminance(hex) }))

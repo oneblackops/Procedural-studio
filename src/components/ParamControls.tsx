@@ -1,7 +1,8 @@
+import { DEFAULT_FX, fxOn } from '../poster/fx'
 import { textBoxSize } from '../poster/render'
-import { MIN_BOX, SOLID, type Align, type Control, type LayoutSettings, type ParamValue } from '../poster/types'
+import { MIN_BOX, SOLID, type Align, type Control, type FxSettings, type LayoutSettings, type ParamValue } from '../poster/types'
 import { useStudio } from '../state/StudioContext'
-import { Choice, LinkButton, PlacementPad, Section, Slider, SwatchPicker, TextField, Toggle } from './controls'
+import { Choice, LinkButton, PlacementPad, Section, Select, Slider, SwatchPicker, TextField, Toggle } from './controls'
 import { EFFECTS } from './effects'
 import { FontPicker } from './FontPicker'
 
@@ -166,12 +167,64 @@ function ColorPanel() {
   )
 }
 
+const SCREENS: { value: FxSettings['mode']; label: string }[] = [
+  { value: 'bayer4', label: 'Ordered dither, 4x4' }, { value: 'bayer8', label: 'Ordered dither, 8x8' },
+  { value: 'floyd', label: 'Error diffusion (Floyd-Steinberg)' }, { value: 'dots', label: 'Dot halftone' }, { value: 'lines', label: 'Line halftone' },
+]
+
+/** Effects over the finished picture. Shared, so they stay on when the engine changes. */
+function FxPanel() {
+  const { poster: { fx }, palette, patchFx } = useStudio()
+  const slider = (key: 'size' | 'angle' | 'contrast' | 'threshold' | 'mix' | 'shift' | 'splitAngle' | 'falloff', label: string, min: number, max: number, step: number, unit?: string) => (
+    <Slider label={label} unit={unit} min={min} max={max} step={step} value={fx[key]} defaultValue={DEFAULT_FX[key]} onChange={(v) => patchFx({ [key]: v })} />
+  )
+  return (
+    <Section title="Post-FX" closed={!fxOn(fx)} action={(fx.screen || fx.split) && <LinkButton onClick={() => patchFx(DEFAULT_FX)}>Reset</LinkButton>}>
+      <Toggle label="Halftone & dither" checked={fx.screen} onChange={(screen) => patchFx({ screen })} />
+      {fx.screen && (
+        <>
+          <Select label="Effect" hideLabel value={fx.mode} options={SCREENS} onChange={(mode) => patchFx({ mode })} />
+          {slider('size', 'Dot size', 2, 40, 1)}
+          {(fx.mode === 'dots' || fx.mode === 'lines') && slider('angle', 'Screen angle', 0, 180, 1, '°')}
+          {slider('contrast', 'Contrast', 0.2, 4, 0.05)}
+          {slider('threshold', 'Threshold', -1, 1, 0.02)}
+          {slider('mix', 'Mix', 0, 1, 0.01)}
+          <Choice
+            label="Dither colours" value={fx.color} onChange={(color) => patchFx({ color })}
+            options={[{ value: 'mono', label: 'Two colours' }, { value: 'palette', label: 'Full palette' }]}
+          />
+          {fx.color === 'mono' && (
+            <>
+              <SwatchPicker label="Dark areas" palette={palette} value={fx.darkId} allowAuto allowCustom onChange={(darkId) => patchFx({ darkId })} />
+              <SwatchPicker label="Light areas" palette={palette} value={fx.lightId} allowAuto allowCustom onChange={(lightId) => patchFx({ lightId })} />
+            </>
+          )}
+        </>
+      )}
+      <Toggle label="Chromatic aberration" checked={fx.split} onChange={(split) => patchFx({ split })} />
+      {fx.split && (
+        <>
+          {slider('shift', 'Distance', 0, 60, 1)}
+          <Choice
+            label="Split direction" value={fx.direction} onChange={(direction) => patchFx({ direction })}
+            options={[{ value: 'radial', label: 'From centre' }, { value: 'linear', label: 'One angle' }]}
+          />
+          {fx.direction === 'linear' && slider('splitAngle', 'Split angle', -180, 180, 1, '°')}
+          {slider('falloff', 'Sharp centre', 0, 1, 0.01)}
+        </>
+      )}
+      <p className="text-xs leading-relaxed text-soft">Works on every engine and in all three tabs. SVG and Lottie files leave Post-FX out.</p>
+    </Section>
+  )
+}
+
 export function ParamControls() {
   return (
     <>
       <EnginePanel />
       <TextPanel />
       <ColorPanel />
+      <FxPanel />
     </>
   )
 }

@@ -25,9 +25,9 @@ export function DriverPanel() {
   const { doc, motion, setTracks, resetTracks } = useStudio()
   const { mode } = doc
   const tracks = motion.tracks[mode]
-  const { engine, common } = targetsFor(mode, doc.params)
-  const groups = [{ label: 'Engine', list: engine }, { label: 'Brand and text', list: common }]
-  const all = [...engine, ...common]
+  const { engine, common, effects } = targetsFor(mode, doc.params, doc.fx)
+  const groups = [{ label: 'Engine', list: engine }, { label: 'Brand and text', list: common }, ...(effects.length ? [{ label: 'Post-FX', list: effects }] : [])]
+  const all = [...engine, ...common, ...effects]
   const patch = (id: string, change: Partial<Track>) => setTracks(mode, (list) => list.map((t) => (t.id === id ? { ...t, ...change } : t)))
   const add = () => {
     const free = all.find((x) => !tracks.some((t) => t.target === x.id)) ?? all[0]

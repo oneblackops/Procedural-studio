@@ -1,8 +1,8 @@
 # Procedural Studio: handoff
 
-Last updated 27 December 2026.
+Last updated 28 December 2026.
 
-All three tabs are built. Tab 3 (3D Studio) is new and **waiting for the owner to test it**.
+All three tabs are built. The newest work, **waiting for the owner to test it**, is the Domain-warped noise engine, Post-FX, and painting from an uploaded picture.
 
 ## Rules that apply to everything
 
@@ -35,7 +35,7 @@ Stack: Vite 8, React 19, TypeScript 7, Tailwind CSS 4, roughjs, imagetracerjs, g
 - **Canvas:** 1:1, 4:5, 9:16, 16:9 or custom size, grain, vignette and frame.
 - **Preset:** load a brand system JSON. It is saved from Tab 1's export bar.
 
-### Tab 1: 17 engines
+### Tab 1: 18 engines
 
 | Id | Label | Vector (SVG) | Lottie |
 |---|---|---|---|
@@ -47,6 +47,7 @@ Stack: Vite 8, React 19, TypeScript 7, Tailwind CSS 4, roughjs, imagetracerjs, g
 | `woven` | Woven plaid | Yes | Yes |
 | `mosaic` | Tile mosaic | Yes | Yes |
 | `painterly` | Painterly grain | No, per pixel | No |
+| `warped` | Domain-warped noise (liquid, silk, contours) | No, per pixel | No |
 | `ascii` | Glyph matrix | Yes | No, too many letters |
 | `mesh` | Mesh & glass | No, per pixel | No |
 | `type` | Repeating type | Yes | Yes |
@@ -65,6 +66,16 @@ Stack: Vite 8, React 19, TypeScript 7, Tailwind CSS 4, roughjs, imagetracerjs, g
 - **Modular grid line drawings:** six extra grid types (twisted ribbon, wave-stack, dual-focal lattice, asymptotic curves, orbital funnel, radar arcs) live in `effects/drafting.ts`. Each has its own settings; all share position, line and highlight colour, and a gap around plain text. The `phase` control drives their motion and has a different label for each type.
 - **Modular grid badges:** random scatter, aligned grid, or manual / edge, where they can be dragged on the Tab 1 canvas (`CanvasHandles.tsx`).
 - **Dots & dither callouts** are off by default behind one toggle.
+
+- **Painterly grain** has an input source. *Procedural bands* is the original look. *Uploaded image / SVG* paints the brand asset (`effects/painting.ts`): colours are reduced to the picture's own or the brand palette's, a Kuwahara filter merges them into patches, and seeded strokes follow the shapes. The first two steps make a "study" of fixed size, cached per asset and settings, so motion only redraws the strokes and every export size gives the same painting. The picture is the artwork, so it still shows when the text style is Hidden.
+
+**Post-FX** (last section of the right panel, in all three tabs):
+
+- **Halftone & dither:** 4x4 and 8x8 Bayer, Floyd-Steinberg, dot and line screens, in two colours or the full palette. **Chromatic aberration:** radial or along one angle, with a sharp centre. The colour split runs last.
+- One shared setting (`FxSettings`), saved and stored in presets, so it stays on when the engine changes. Off by default.
+- It is plain Canvas 2D pixel work (`src/poster/fx.ts`), applied at the end of `renderToCanvas`. That is the only place, so the preview, PNG, JPEG, GIF, MP4 and WebM match. No WebGL is involved, so there is no drawing buffer to preserve. Sizes are in poster units.
+- SVG, animated SVG and Lottie never include it, and the export bars say so while it is on.
+- Its sliders can be animated from Tab 2 while the effect is on (`fxTargets` in `curves.ts`).
 
 Each engine remembers its own settings, text layout, colours and motion. Words, font, brand and canvas are shared.
 
@@ -107,10 +118,11 @@ System serif, sans and mono; fonts installed on the PC (Local Font Access API); 
 | `src/components/effects/solid.ts` | The 3D engine: its controls, movement and colours |
 | `src/poster/surface.ts` | Drawing interface with canvas, SVG and recorded-scene versions |
 | `src/poster/render.ts` | `renderPoster`, `renderToCanvas`, `renderToSvg` |
+| `src/poster/fx.ts` | Post-FX on finished pixels |
 | `src/poster/sampler.ts` | Brand silhouette, repulsion and tone sampling |
 | `src/lib/` | Import, tracing, text outlines, geometry, noise, colour |
 
-**To add an engine:** write one `Effect` file (defaults, controls, default motion, `render`), add its id to `MODE_IDS`, and register it in `effects/index.ts`. Mark a parameter `cyclic` when 0 and 1 look identical; motion can then run through it without a visible seam. Pass a `reach` to `define` for a mark that is stamped thousands of times: canvas then copies a small picture of it, because thousands of tiny outlines once made Chrome drop the canvas. Keep the number and order of marks steady while it animates, because vector exports match marks between frames.
+**To add an engine:** write one `Effect` file (defaults, controls, default motion, `render`), add its id to `ENGINE_IDS`, and register it in `effects/index.ts`. Mark a parameter `cyclic` when 0 and 1 look identical; motion can then run through it without a visible seam. Pass a `reach` to `define` for a mark that is stamped thousands of times: canvas then copies a small picture of it, because thousands of tiny outlines once made Chrome drop the canvas. Keep the number and order of marks steady while it animates, because vector exports match marks between frames.
 
 ## Testing so far, and known gaps
 
@@ -129,6 +141,6 @@ Checked by driving the built app in Chrome with the network off: all engines and
 
 ## What is next
 
-Nothing is agreed beyond the three tabs. Wait for the owner's feedback on Tab 3.
+Nothing is agreed beyond the three tabs. Wait for the owner's feedback on the newest work.
 
 The project is on GitHub at `oneblackops/Procedural-studio`, branch `main`.

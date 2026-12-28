@@ -1,5 +1,6 @@
 import { Download, X } from 'lucide-react'
 import { useRef, useState, type RefObject } from 'react'
+import { fxOn } from '../../poster/fx'
 import { SOLID } from '../../poster/types'
 import { useStudio } from '../../state/StudioContext'
 import { exportAnimatedSvg, exportGif, exportLottie, exportVideo, saveCanvas, type Film, type MotionJob } from '../../utils/exportMedia'
@@ -25,7 +26,7 @@ export function MotionExportBar({ film, positionRef, working, onWorking }: {
   const { vector, lottie, label } = EFFECTS[doc.mode]
   const still = motion.intensity === 0 || motion.tracks[doc.mode].length === 0
 
-  const run = async (what: string, job: (j: MotionJob) => Promise<string | void>) => {
+  const run = async (what: string, job: (j: MotionJob) => Promise<string | void>, note = '') => {
     const control = new AbortController()
     abort.current = control
     onWorking(true)
@@ -36,7 +37,7 @@ export function MotionExportBar({ film, positionRef, working, onWorking }: {
         progress: (share, note = 'Drawing frames') => setStatus({ text: `${what}: ${note.toLowerCase()}`, share }),
       })
       const other = saved && saved !== what.toLowerCase()
-      setStatus({ text: other ? `Saved as ${saved === 'webm' ? 'WebM' : 'MP4'}, because this browser cannot make ${what}` : `${what} saved to your downloads` })
+      setStatus({ text: other ? `Saved as ${saved === 'webm' ? 'WebM' : 'MP4'}, because this browser cannot make ${what}` : `${what} saved to your downloads${note}` })
     } catch (e) {
       if (control.signal.aborted) setStatus({ text: `${what} cancelled` })
       else setStatus({ text: `${what} export failed. ${e instanceof Error ? e.message : 'Try a smaller size.'}`, bad: true })
@@ -50,6 +51,8 @@ export function MotionExportBar({ film, positionRef, working, onWorking }: {
     await saveCanvas(canvas, job.name, 1)
   }
   const disabled = working || busy
+  const flat = !solid && vector && fxOn(doc.fx)
+  const without = flat ? ' without Post-FX. Use MP4 or GIF to keep it' : ''
   const noVector = 'This engine is painted pixel by pixel, so it has no vector version'
 
   return (
@@ -78,19 +81,19 @@ export function MotionExportBar({ film, positionRef, working, onWorking }: {
         <Button disabled={disabled || size > 1080} title={size > 1080 ? 'GIF goes up to 1080p' : undefined} onClick={() => run('GIF', exportGif)}><Download size={16} aria-hidden /> GIF</Button>
         {!solid && (
           <>
-            <Button disabled={disabled || !vector} title={vector ? undefined : noVector} onClick={() => run('Animated SVG', (j) => exportAnimatedSvg(j, doc, asset))}>
+            <Button disabled={disabled || !vector} title={!vector ? noVector : flat ? 'Saved without Post-FX, which works on pixels' : undefined} onClick={() => run('Animated SVG', (j) => exportAnimatedSvg(j, doc, asset), without)}>
               <Download size={16} aria-hidden /> Animated SVG
             </Button>
             <Button
-              disabled={disabled || !vector || lottie === false} onClick={() => run('Lottie', (j) => exportLottie(j, doc, asset))}
-              title={!vector ? noVector : lottie === false ? 'Thousands of letters would make a Lottie file too large to play' : 'Grain and vignette are left out: Lottie has no equivalent'}
+              disabled={disabled || !vector || lottie === false} onClick={() => run('Lottie', (j) => exportLottie(j, doc, asset), without)}
+              title={!vector ? noVector : lottie === false ? 'Thousands of letters would make a Lottie file too large to play' : 'Grain, vignette and Post-FX are left out: Lottie has no equivalent'}
             >
               <Download size={16} aria-hidden /> Lottie JSON
             </Button>
           </>
         )}
       </div>
-      {(status || still) && (
+      {(status || still || flat) && (
         <div className="flex w-full items-center gap-3">
           {status?.share !== undefined && (
             <div role="progressbar" aria-label="Export progress" aria-valuenow={Math.round(status.share * 100)} aria-valuemin={0} aria-valuemax={100} className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
@@ -98,7 +101,7 @@ export function MotionExportBar({ film, positionRef, working, onWorking }: {
             </div>
           )}
           <span role="status" className={`text-xs ${status?.bad ? 'text-alert' : 'text-soft'}`}>
-            {status ? `${status.text}${status.share !== undefined ? ` ${Math.round(status.share * 100)}%` : ''}` : 'Nothing is animated yet, so exports will be still.'}
+            {status ? `${status.text}${status.share !== undefined ? ` ${Math.round(status.share * 100)}%` : ''}` : still ? 'Nothing is animated yet, so exports will be still.' : 'Post-FX is on: MP4 and GIF include it, animated SVG and Lottie do not.'}
           </span>
           {working && <Button onClick={() => abort.current?.abort()}><X size={16} aria-hidden /> Cancel</Button>}
         </div>

@@ -1,5 +1,6 @@
 import { Clapperboard, Download } from 'lucide-react'
 import { useState } from 'react'
+import { fxOn } from '../poster/fx'
 import { canvasSize } from '../poster/types'
 import { useStudio } from '../state/StudioContext'
 import { download, exportImage, exportSvg } from '../utils/exportMedia'
@@ -19,20 +20,21 @@ export function ExportBar({ onMotion }: { onMotion: () => void }) {
   const { vector, label } = EFFECTS[doc.mode]
   const name = exportName(label, doc.canvas.aspect, doc.seed)
 
-  const run = async (what: string, job: () => void | Promise<void>) => {
+  const run = async (what: string, job: () => void | Promise<void>, note = '') => {
     setWorking(true)
     setStatus({ text: `Exporting ${what}…` })
     // Let the message paint before a large render blocks the page.
     await new Promise((resolve) => setTimeout(resolve, 40))
     try {
       await job()
-      setStatus({ text: `${what} saved to your downloads` })
+      setStatus({ text: `${what} saved to your downloads${note}` })
     } catch {
       setStatus({ text: `${what} export failed. Try a smaller size.`, bad: true })
     }
     setWorking(false)
   }
   const disabled = working || busy
+  const flat = vector && fxOn(doc.fx)
 
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-t border-line px-4 py-2.5">
@@ -62,8 +64,8 @@ export function ExportBar({ onMotion }: { onMotion: () => void }) {
         <span className="w-6 font-mono">{quality}</span>
       </label>
       <Button
-        disabled={disabled || !vector} title={vector ? undefined : 'This engine is painted pixel by pixel, so it has no SVG version'}
-        onClick={() => run('SVG', () => exportSvg(doc, asset, name))}
+        disabled={disabled || !vector} title={vector ? (flat ? 'Saved without Post-FX, which works on pixels' : undefined) : 'This engine is painted pixel by pixel, so it has no SVG version'}
+        onClick={() => run('SVG', () => exportSvg(doc, asset, name), flat ? ' without Post-FX. Use PNG or JPEG to keep it' : '')}
       >
         SVG
       </Button>
@@ -73,7 +75,7 @@ export function ExportBar({ onMotion }: { onMotion: () => void }) {
       <Button className="ml-auto" onClick={onMotion}>
         <Clapperboard size={16} aria-hidden /> Send to Motion Studio
       </Button>
-      <span role="status" className={`w-full text-xs empty:hidden ${status?.bad ? 'text-alert' : 'text-soft'}`}>{status?.text}</span>
+      <span role="status" className={`w-full text-xs empty:hidden ${status?.bad ? 'text-alert' : 'text-soft'}`}>{status?.text ?? (flat && 'Post-FX is on: PNG and JPEG include it, SVG stays a clean vector without it.')}</span>
     </div>
   )
 }

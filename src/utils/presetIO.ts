@@ -5,8 +5,9 @@ import { parseHex } from '../lib/color'
 import { PRESETS, toSwatches } from '../lib/palettes'
 import { MAX_SEED } from '../lib/random'
 import type { AssetSource, ImportOptions, Swatch } from '../lib/types'
+import { DEFAULT_FX } from '../poster/fx'
 import {
-  ENGINE_IDS, MAX_SIDE, MIN_BOX, MIN_SIDE, MODE_IDS, type BrandSettings, type CanvasSettings, type ColorSettings, type CopySettings, type LayoutSettings,
+  ENGINE_IDS, MAX_SIDE, MIN_BOX, MIN_SIDE, MODE_IDS, type BrandSettings, type CanvasSettings, type ColorSettings, type CopySettings, type FxSettings, type LayoutSettings,
   type ModeId, type Params, type Track,
 } from '../poster/types'
 
@@ -41,6 +42,7 @@ export const defaultLayout = (mode: ModeId): LayoutSettings => {
 export interface PosterState {
   mode: ModeId
   canvas: CanvasSettings
+  fx: FxSettings
   copy: CopySettings
   brand: BrandSettings
   params: Record<ModeId, Params>
@@ -105,6 +107,7 @@ function completePoster(value: unknown): PosterState {
   const canvas = like(DEFAULT_CANVAS, raw.canvas)
   const brand = like(DEFAULT_BRAND, raw.brand)
   const copy = like(DEFAULT_COPY, raw.copy)
+  const fx = like(DEFAULT_FX, raw.fx)
   return {
     mode: oneOf(raw.mode, ENGINE_IDS, 'hand'),
     canvas: {
@@ -112,6 +115,14 @@ function completePoster(value: unknown): PosterState {
       customW: Math.round(clamp(canvas.customW, MIN_SIDE, MAX_SIDE, 1200)), customH: Math.round(clamp(canvas.customH, MIN_SIDE, MAX_SIDE, 1500)),
       grain: clamp(canvas.grain, 0, 1, 0.15), vignette: clamp(canvas.vignette, 0, 1, 0), frame: clamp(canvas.frame, 0, 0.2, 0),
       frameId: swatchId(canvas.frameId, ['auto'], 'auto'),
+    },
+    fx: {
+      ...fx, mode: oneOf(fx.mode, ['bayer4', 'bayer8', 'floyd', 'dots', 'lines'], DEFAULT_FX.mode),
+      color: oneOf(fx.color, ['mono', 'palette'], 'mono'), direction: oneOf(fx.direction, ['radial', 'linear'], 'radial'),
+      darkId: colorId(fx.darkId), lightId: colorId(fx.lightId),
+      size: clamp(fx.size, 2, 40, DEFAULT_FX.size), angle: clamp(fx.angle, 0, 180, 45), contrast: clamp(fx.contrast, 0.2, 4, 1.2),
+      threshold: clamp(fx.threshold, -1, 1, 0), mix: clamp(fx.mix, 0, 1, 1), shift: clamp(fx.shift, 0, 60, 10),
+      splitAngle: clamp(fx.splitAngle, -180, 180, 0), falloff: clamp(fx.falloff, 0, 1, 0.4),
     },
     copy: {
       ...copy, weight: clamp(copy.weight, 0, 1000, 0), inkId: colorId(copy.inkId), boxId: colorId(copy.boxId),

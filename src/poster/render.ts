@@ -5,6 +5,7 @@ import type { Asset, Matrix } from '../lib/types'
 import { embeddedFontCss } from '../state/fontStore'
 import { drawAsset, drawHero, drawRepeats, glyphDrawer } from './brand'
 import { makePal } from './colors'
+import { applyFx, fxOn } from './fx'
 import { brandMatrix, makeDistance, makePush, makeTone, pictureColor, silhouettePath } from './sampler'
 import { CanvasSurface, SvgSurface, type Surface } from './surface'
 import { placeBanner, placeText } from './text'
@@ -179,10 +180,14 @@ export function renderToCanvas(canvas: HTMLCanvasElement, doc: PosterDoc, asset:
   const { w, h } = canvasSize(doc.canvas)
   canvas.width = Math.max(1, Math.round(w * pixelScale))
   canvas.height = Math.max(1, Math.round(h * pixelScale))
-  const ctx = canvas.getContext('2d')
+  // Post-FX reads every pixel back, which is far cheaper when the canvas is not kept on the graphics card.
+  const ctx = canvas.getContext('2d', { willReadFrequently: fxOn(doc.fx) })
   if (!ctx) throw new Error('The browser could not create an image this large.')
   // Whole pixels rarely match the page's shape exactly. Covering both sides leaves no unpainted line at an edge.
-  renderPoster(new CanvasSurface(ctx, Math.max(canvas.width / w, canvas.height / h)), doc, asset)
+  const scale = Math.max(canvas.width / w, canvas.height / h)
+  renderPoster(new CanvasSurface(ctx, scale), doc, asset)
+  // The one place Post-FX is applied, so previews and every raster export show the same pixels.
+  applyFx(ctx, scale, doc.fx, posterPal(doc), doc.palette)
 }
 
 export function renderToSvg(doc: PosterDoc, asset: Asset | null): string {

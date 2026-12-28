@@ -29,7 +29,7 @@ export function canvasSize(c: CanvasSettings): { w: number; h: number } {
 
 /** The engines offered in Tabs 1 and 2. */
 export const ENGINE_IDS = [
-  'hand', 'grid', 'particles', 'field', 'halftone', 'woven', 'mosaic', 'painterly', 'ascii', 'mesh', 'type', 'sorting',
+  'hand', 'grid', 'particles', 'field', 'halftone', 'woven', 'mosaic', 'painterly', 'warped', 'ascii', 'mesh', 'type', 'sorting',
   'sunburst', 'ribbons', 'bubbles', 'wireframe', 'optical',
 ] as const
 /** The 3D Studio's object is kept like any engine, so text, presets and motion treat it the same. */
@@ -111,6 +111,32 @@ export interface ColorSettings {
   accentId: string
 }
 
+/** Effects over the finished picture, shared by every engine and tab. Vector formats leave them out. */
+export interface FxSettings {
+  /** Halftone and dither. */
+  screen: boolean
+  mode: 'bayer4' | 'bayer8' | 'floyd' | 'dots' | 'lines'
+  /** Size of one dot, in poster units. */
+  size: number
+  angle: number
+  contrast: number
+  /** -1 to 1: moves tones towards the dark or the light colour. */
+  threshold: number
+  mix: number
+  color: 'mono' | 'palette'
+  /** 'auto', a swatch id, or a hex code. */
+  darkId: string
+  lightId: string
+  /** Chromatic aberration. */
+  split: boolean
+  /** Furthest a channel moves, in poster units. */
+  shift: number
+  direction: 'radial' | 'linear'
+  splitAngle: number
+  /** How far the sharp centre reaches. 0 splits the whole picture. */
+  falloff: number
+}
+
 export type ParamValue = number | boolean | string | number[]
 export type Params = Record<string, ParamValue>
 
@@ -122,6 +148,7 @@ export interface PosterDoc {
   brand: BrandSettings
   colors: ColorSettings
   canvas: CanvasSettings
+  fx: FxSettings
   seed: number
   palette: Swatch[]
   /** Another design to use as the backdrop. 3D Studio only. */

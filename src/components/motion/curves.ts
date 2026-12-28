@@ -1,6 +1,6 @@
 import { hashSeed, MAX_SEED } from '../../lib/random'
 import { EFFECTS } from '../effects'
-import type { CurveId, ModeId, Params, PosterDoc, Track } from '../../poster/types'
+import type { CurveId, FxSettings, ModeId, Params, PosterDoc, Track } from '../../poster/types'
 
 export interface MotionSettings {
   /** Seconds at normal speed. */
@@ -43,10 +43,27 @@ const COMMON: Target[] = [
   { id: 'text.x', label: 'Text across', min: -0.5, max: 0.5 },
   { id: 'text.y', label: 'Text down', min: -0.5, max: 0.5 },
 ]
+/** Post-FX that can move, while they are switched on. */
+function fxTargets(fx: FxSettings): Target[] {
+  const screened = fx.mode === 'dots' || fx.mode === 'lines'
+  return [
+    ...(fx.screen ? [
+      { id: 'fx.size', label: 'Dot size', min: 2, max: 40 },
+      ...(screened ? [{ id: 'fx.angle', label: 'Screen angle', min: 0, max: 180, cyclic: true }] : []),
+      { id: 'fx.threshold', label: 'Dither threshold', min: -1, max: 1 },
+      { id: 'fx.mix', label: 'Dither mix', min: 0, max: 1 },
+    ] : []),
+    ...(fx.split ? [
+      { id: 'fx.shift', label: 'Colour split distance', min: 0, max: 60 },
+      ...(fx.direction === 'linear' ? [{ id: 'fx.splitAngle', label: 'Colour split angle', min: -180, max: 180, cyclic: true }] : []),
+      { id: 'fx.falloff', label: 'Colour split falloff', min: 0, max: 1 },
+    ] : []),
+  ]
+}
 const SEED: Target = { id: 'seed', label: 'Seed (redraw)', min: 0, max: 1 }
 
 /** Everything that can move in an engine, given which controls are in use. */
-export function targetsFor(mode: ModeId, params: Params): { engine: Target[]; common: Target[] } {
+export function targetsFor(mode: ModeId, params: Params, fx: FxSettings): { engine: Target[]; common: Target[]; effects: Target[] } {
   const engine = EFFECTS[mode].controls.flatMap((c): Target[] => {
     if (c.type !== 'slider' || (c.when && !c.when(params as never))) return []
     const step = c.step ?? 1
@@ -55,12 +72,12 @@ export function targetsFor(mode: ModeId, params: Params): { engine: Target[]; co
       cyclic: c.cyclic || (c.unit === '°' && c.max - c.min >= 360), endless: c.endless,
     }]
   })
-  return { engine: [...engine, SEED], common: COMMON }
+  return { engine: [...engine, SEED], common: COMMON, effects: fxTargets(fx) }
 }
 
 const findTarget = (doc: PosterDoc, id: string) => {
-  const { engine, common } = targetsFor(doc.mode, doc.params)
-  return [...engine, ...common].find((x) => x.id === id)
+  const { engine, common, effects } = targetsFor(doc.mode, doc.params, doc.fx)
+  return [...engine, ...common, ...effects].find((x) => x.id === id)
 }
 
 const TAU = Math.PI * 2
@@ -111,7 +128,7 @@ function valueAt(base: number, target: Target, track: Track, t: number, intensit
 /** The same poster at time t of the loop, 0 to 1. Rendering stays unaware of motion. */
 export function applyMotion(doc: PosterDoc, motion: MotionSettings, t: number): PosterDoc {
   if (motion.intensity === 0) return doc
-  const out = { ...doc, params: { ...doc.params }, brand: { ...doc.brand }, text: { ...doc.text } }
+  const out = { ...doc, params: { ...doc.params }, brand: { ...doc.brand }, text: { ...doc.text }, fx: { ...doc.fx } }
   if (motion.tracks[doc.mode].some((x) => x.target === 'text.y')) out.text.float = true
   for (const track of motion.tracks[doc.mode]) {
     if (track.target === 'seed') {

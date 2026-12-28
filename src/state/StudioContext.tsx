@@ -4,8 +4,9 @@ import { defaultTracks, type MotionSettings } from '../components/motion/curves'
 import { importAsset } from '../lib/importAsset'
 import { readRaster } from '../lib/trace'
 import type { Asset, AssetSource, ImportOptions } from '../lib/types'
+import { DEFAULT_FX } from '../poster/fx'
 import {
-  SOLID, type BrandSettings, type CanvasSettings, type ColorSettings, type CopySettings, type LayoutSettings, type ModeId, type Params,
+  SOLID, type BrandSettings, type CanvasSettings, type ColorSettings, type CopySettings, type FxSettings, type LayoutSettings, type ModeId, type Params,
   type PosterDoc, type Track,
 } from '../poster/types'
 import {
@@ -140,6 +141,7 @@ function useStudioState() {
       patchImport: (patch: Partial<ImportOptions>) => setImportOptions((o) => ({ ...o, ...patch })),
       setMode: (mode: ModeId) => setPoster((p) => ({ ...p, mode })),
       patchCanvas: (patch: Partial<CanvasSettings>) => setPoster((p) => ({ ...p, canvas: { ...p.canvas, ...patch } })),
+      patchFx: (patch: Partial<FxSettings>) => setPoster((p) => ({ ...p, fx: { ...p.fx, ...patch } })),
       patchCopy: (patch: Partial<CopySettings>) => setPoster((p) => ({ ...p, copy: { ...p.copy, ...patch } })),
       patchBrand: (patch: Partial<BrandSettings>) => setPoster((p) => ({ ...p, brand: { ...p.brand, ...patch } })),
       patchParams: (patch: Params) => own('params', patch),
@@ -166,16 +168,16 @@ function useStudioState() {
   }, [inSpace])
 
   const doc = useMemo<PosterDoc>(() => {
-    const { params, copy, layout, brand, colors, canvas } = saved
+    const { params, copy, layout, brand, colors, canvas, fx } = saved
     const docOf = (mode: ModeId): PosterDoc =>
-      ({ mode, params: params[mode], text: { ...copy, ...layout[mode] }, brand, colors: colors[mode], canvas, seed, palette })
+      ({ mode, params: params[mode], text: { ...copy, ...layout[mode] }, brand, colors: colors[mode], canvas, fx, seed, palette })
     const open = docOf(inSpace ? SOLID : saved.mode)
     if (!inSpace) return open
     // The brand is the 3D object itself, so its flat roles do not apply; it can still sign the text.
     const solid: PosterDoc = { ...open, brand: { ...DEFAULT_BRAND, drive: open.params.seal ? 'stamp' : 'none' } }
     if (open.params.backdrop !== 'engine') return solid
     const flat = docOf(saved.mode)
-    return { ...solid, behind: { ...flat, text: { ...flat.text, style: 'none' }, canvas: { ...canvas, grain: 0, vignette: 0, frame: 0 } } }
+    return { ...solid, behind: { ...flat, fx: DEFAULT_FX, text: { ...flat.text, style: 'none' }, canvas: { ...canvas, grain: 0, vignette: 0, frame: 0 } } }
   }, [saved, seed, palette, inSpace])
 
   return useMemo(

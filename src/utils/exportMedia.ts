@@ -62,8 +62,8 @@ export interface Film {
 export function posterFilm(doc: PosterDoc, asset: Asset | null, motion: MotionSettings): Film {
   return {
     ...canvasSize(doc.canvas),
-    // Fewer pixels hardly speed up the 3D view, so it stays sharp.
-    floor: doc.mode === SOLID ? 0.75 : 0.25,
+    // Fewer pixels hardly speed up the 3D view, and would make dither dots grow, so those stay sharp.
+    floor: doc.mode === SOLID || doc.fx.screen ? 0.75 : 0.25,
     draw(canvas, t, scale, solid) {
       const frame = applyMotion(doc, motion, t)
       renderToCanvas(canvas, frame, asset, scale)
